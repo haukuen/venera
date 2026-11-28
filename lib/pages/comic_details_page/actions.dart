@@ -1,6 +1,8 @@
 part of 'comic_page.dart';
 
 abstract mixin class _ComicPageActions {
+  bool get mounted;
+
   void update();
 
   ComicDetails get comic;
@@ -8,6 +10,16 @@ abstract mixin class _ComicPageActions {
   ComicSource get comicSource => ComicSource.find(comic.sourceKey)!;
 
   History? get history;
+
+  set history(History? value);
+
+  /// Whether a reader opened from this page is currently on the navigation
+  /// stack. History notifications are ignored while reading so they cannot
+  /// replace the instance the reader is mutating (sync reloads clear the
+  /// in-memory cache and would otherwise hand us an older database row).
+  bool isReading = false;
+
+  bool _isOpeningReader = false;
 
   bool isLiking = false;
 
@@ -104,14 +116,27 @@ abstract mixin class _ComicPageActions {
   ///
   /// [group] the chapter group number, start from 1
   Future<void> read([int? ep, int? page, int? group]) async {
+    if (_isOpeningReader) return;
+    _isOpeningReader = true;
     try {
-      await SyncV2Service.instance.pullNowFast();
-    } catch (_) {}
-    final latestHistory =
-        HistoryManager().find(comic.id, comic.comicType) ?? history;
-    if (!App.rootContext.mounted) return;
-    App.rootContext
-        .to(
+      try {
+        await SyncV2Service.instance.pullNowFast();
+      } catch (_) {}
+      final latestHistory = HistoryManager().findLatest(
+        history,
+        comic.id,
+        comic.comicType,
+      );
+      if (!mounted || !App.rootContext.mounted) return;
+      // Share the exact instance with the reader. The reader mutates it on every
+      // page turn, so this page (and Continue) sees the new progress immediately
+      // when the reader is popped, even before the debounced database write.
+      final readerHistory =
+          latestHistory ?? History.fromModel(model: comic, ep: 0, page: 0);
+      history = readerHistory;
+      isReading = true;
+      try {
+        await App.rootContext.to(
           () => Reader(
             type: comic.comicType,
             cid: comic.id,
@@ -120,22 +145,29 @@ abstract mixin class _ComicPageActions {
             initialChapter: ep,
             initialPage: page,
             initialChapterGroup: group,
-            history:
-                latestHistory ??
-                History.fromModel(model: comic, ep: 0, page: 0),
+            history: readerHistory,
             author: comic.findAuthor() ?? '',
             tags: comic.plainTags,
           ),
-        )
-        .then((_) {
-          onReadEnd();
-        });
+        );
+      } finally {
+        isReading = false;
+        onReadEnd();
+      }
+    } finally {
+      _isOpeningReader = false;
+    }
   }
 
   void continueRead() {
-    var ep = history?.ep ?? 1;
-    var page = history?.page ?? 1;
-    var group = history?.group ?? 1;
+    final latest = HistoryManager().findLatest(
+      history,
+      comic.id,
+      comic.comicType,
+    );
+    var ep = latest?.ep ?? 1;
+    var page = latest?.page ?? 1;
+    var group = latest?.group ?? 1;
     read(ep, page, group);
   }
 

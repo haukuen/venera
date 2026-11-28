@@ -84,11 +84,20 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
 
   bool showFAB = false;
 
+  int _lastDeleteRevision = 0;
+
   @override
   void onReadEnd() {
-    history ??= HistoryManager().find(
+    isReading = false;
+    if (!mounted) return;
+    _lastDeleteRevision = HistoryManager().deleteRevision;
+    // Reconcile the shared in-memory instance with the database: keeps newly
+    // turned pages (before the debounced write lands), picks up newer progress
+    // synced while reading, and clears an unused (0, 0) placeholder.
+    history = HistoryManager().findLatest(
+      history,
       widget.id,
-      ComicType(widget.sourceKey.hashCode),
+      ComicType.fromKey(widget.sourceKey),
     );
     update();
   }
@@ -134,14 +143,33 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   void initState() {
     scrollController.addListener(onScroll);
     ReadLaterManager().addListener(update);
+    _lastDeleteRevision = HistoryManager().deleteRevision;
+    HistoryManager().addListener(_onHistoryChanged);
     super.initState();
   }
 
   @override
   void dispose() {
+    HistoryManager().removeListener(_onHistoryChanged);
     scrollController.removeListener(onScroll);
     ReadLaterManager().removeListener(update);
     super.dispose();
+  }
+
+  void _onHistoryChanged() {
+    if (!mounted || isReading) return;
+    final currentDeleteRevision = HistoryManager().deleteRevision;
+    final hadDeletion = currentDeleteRevision != _lastDeleteRevision;
+    _lastDeleteRevision = currentDeleteRevision;
+    final type = ComicType.fromKey(widget.sourceKey);
+    final latest = hadDeletion
+        ? HistoryManager().find(widget.id, type)
+        : HistoryManager().findLatest(history, widget.id, type);
+    if (identical(latest, history)) {
+      return;
+    }
+    history = latest;
+    update();
   }
 
   @override
@@ -478,7 +506,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
                 ),
               ],
             ).paddingHorizontal(16).paddingVertical(8),
-          if (history != null)
+          if (history != null && (history!.ep > 0 || history!.page > 0))
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
