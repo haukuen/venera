@@ -467,9 +467,9 @@ class _ReaderState extends State<Reader>
     );
   }
 
-  /// Persist a debounced page change before the reader is torn down. Without
-  /// this, flipping pages and immediately going back (or closing the app)
-  /// leaves the previous progress in the database.
+  /// Flush a pending debounced page change when the reader is disposed.
+  /// Without this, flipping pages and navigating back before the debounce timer
+  /// fires leaves the previous progress in the database.
   void _flushHistory() {
     final timer = _updateHistoryTimer;
     if (timer == null) {

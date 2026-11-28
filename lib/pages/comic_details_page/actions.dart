@@ -1,6 +1,8 @@
 part of 'comic_page.dart';
 
 abstract mixin class _ComicPageActions {
+  bool get mounted;
+
   void update();
 
   ComicDetails get comic;
@@ -16,6 +18,8 @@ abstract mixin class _ComicPageActions {
   /// replace the instance the reader is mutating (sync reloads clear the
   /// in-memory cache and would otherwise hand us an older database row).
   bool isReading = false;
+
+  bool _isOpeningReader = false;
 
   bool isLiking = false;
 
@@ -112,24 +116,27 @@ abstract mixin class _ComicPageActions {
   ///
   /// [group] the chapter group number, start from 1
   Future<void> read([int? ep, int? page, int? group]) async {
+    if (_isOpeningReader) return;
+    _isOpeningReader = true;
     try {
-      await SyncV2Service.instance.pullNowFast();
-    } catch (_) {}
-    final latestHistory = HistoryManager().findLatest(
-      history,
-      comic.id,
-      comic.comicType,
-    );
-    if (!App.rootContext.mounted) return;
-    // Share the exact instance with the reader. The reader mutates it on every
-    // page turn, so this page (and Continue) sees the new progress immediately
-    // when the reader is popped, even before the debounced database write.
-    final readerHistory =
-        latestHistory ?? History.fromModel(model: comic, ep: 0, page: 0);
-    history = readerHistory;
-    isReading = true;
-    App.rootContext
-        .to(
+      try {
+        await SyncV2Service.instance.pullNowFast();
+      } catch (_) {}
+      final latestHistory = HistoryManager().findLatest(
+        history,
+        comic.id,
+        comic.comicType,
+      );
+      if (!mounted || !App.rootContext.mounted) return;
+      // Share the exact instance with the reader. The reader mutates it on every
+      // page turn, so this page (and Continue) sees the new progress immediately
+      // when the reader is popped, even before the debounced database write.
+      final readerHistory =
+          latestHistory ?? History.fromModel(model: comic, ep: 0, page: 0);
+      history = readerHistory;
+      isReading = true;
+      try {
+        await App.rootContext.to(
           () => Reader(
             type: comic.comicType,
             cid: comic.id,
@@ -142,11 +149,14 @@ abstract mixin class _ComicPageActions {
             author: comic.findAuthor() ?? '',
             tags: comic.plainTags,
           ),
-        )
-        .then((_) {
-          isReading = false;
-          onReadEnd();
-        });
+        );
+      } finally {
+        isReading = false;
+        onReadEnd();
+      }
+    } finally {
+      _isOpeningReader = false;
+    }
   }
 
   void continueRead() {

@@ -84,16 +84,20 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
 
   bool showFAB = false;
 
+  int _lastDeleteRevision = 0;
+
   @override
   void onReadEnd() {
     isReading = false;
     if (!mounted) return;
-    // `read()` passed this exact instance to the reader, which updates it on
-    // every page turn. The fallback only handles a history created elsewhere
-    // while this page was loading.
-    history ??= HistoryManager().find(
+    _lastDeleteRevision = HistoryManager().deleteRevision;
+    // Reconcile the shared in-memory instance with the database: keeps newly
+    // turned pages (before the debounced write lands), picks up newer progress
+    // synced while reading, and clears an unused (0, 0) placeholder.
+    history = HistoryManager().findLatest(
+      history,
       widget.id,
-      ComicType(widget.sourceKey.hashCode),
+      ComicType.fromKey(widget.sourceKey),
     );
     update();
   }
@@ -139,6 +143,7 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
   void initState() {
     scrollController.addListener(onScroll);
     ReadLaterManager().addListener(update);
+    _lastDeleteRevision = HistoryManager().deleteRevision;
     HistoryManager().addListener(_onHistoryChanged);
     super.initState();
   }
@@ -153,12 +158,14 @@ class _ComicPageState extends LoadingState<ComicPage, ComicDetails>
 
   void _onHistoryChanged() {
     if (!mounted || isReading) return;
-    final latest = HistoryManager().findLatest(
-      history,
-      widget.id,
-      ComicType(widget.sourceKey.hashCode),
-    );
-    if (latest == null || identical(latest, history)) {
+    final currentDeleteRevision = HistoryManager().deleteRevision;
+    final hadDeletion = currentDeleteRevision != _lastDeleteRevision;
+    _lastDeleteRevision = currentDeleteRevision;
+    final type = ComicType.fromKey(widget.sourceKey);
+    final latest = hadDeletion
+        ? HistoryManager().find(widget.id, type)
+        : HistoryManager().findLatest(history, widget.id, type);
+    if (identical(latest, history)) {
       return;
     }
     history = latest;

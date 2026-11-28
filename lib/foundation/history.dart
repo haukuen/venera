@@ -202,6 +202,12 @@ class HistoryManager with ChangeNotifier {
   static String _historyCacheKey(String id, HistoryType type) =>
       '${id}_${type.value}';
 
+  /// Monotonically incremented whenever history rows may have been deleted or
+  /// the database reloaded (e.g. local delete, clear, or sync reload).
+  int _deleteRevision = 0;
+
+  int get deleteRevision => _deleteRevision;
+
   bool isInitialized = false;
 
   Future<void> init() async {
@@ -354,6 +360,7 @@ class HistoryManager with ChangeNotifier {
 
   void clearHistory() {
     _db.execute("delete from history;");
+    _deleteRevision++;
     updateCache();
     notifyListeners();
   }
@@ -372,6 +379,7 @@ class HistoryManager with ChangeNotifier {
     """,
       [cutoff],
     );
+    _deleteRevision++;
     updateCache();
     notifyListeners();
   }
@@ -400,6 +408,7 @@ class HistoryManager with ChangeNotifier {
       _db.execute('ROLLBACK;');
       rethrow;
     }
+    _deleteRevision++;
     updateCache();
     notifyListeners();
   }
@@ -412,6 +421,7 @@ class HistoryManager with ChangeNotifier {
     """,
       [id, type.value],
     );
+    _deleteRevision++;
     updateCache();
     notifyListeners();
   }
@@ -459,13 +469,6 @@ class HistoryManager with ChangeNotifier {
       return null;
     }
     return History.fromRow(res.first);
-  }
-
-  /// Returns the in-memory instance for [id] and [type], if the app has modified
-  /// it recently. The reader updates this instance synchronously on every page
-  /// turn, so it can be newer than the database row returned by [find].
-  History? findCached(String id, ComicType type) {
-    return cachedHistories[_historyCacheKey(id, type)];
   }
 
   /// Returns the freshest reading progress known for [id] and [type].
@@ -521,6 +524,7 @@ class HistoryManager with ChangeNotifier {
   void close() {
     if (!isInitialized) return;
     isInitialized = false;
+    _deleteRevision++;
     _cachedHistoryIds = null;
     cachedHistories.clear();
     _db.dispose();
@@ -548,6 +552,7 @@ class HistoryManager with ChangeNotifier {
       _db.execute('ROLLBACK;');
       rethrow;
     }
+    _deleteRevision++;
     updateCache();
     notifyListeners();
   }
