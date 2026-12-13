@@ -188,6 +188,17 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
 
   var tasks = <int, _ImageDownloadWrapper>{};
 
+  /// Whether the image list of any chapter to download is still missing
+  bool get _isImageListIncomplete {
+    var all = comic?.chapters?.allChapters.keys;
+    if (all == null || _images == null) {
+      return false;
+    }
+    return all.any((i) {
+      return (chapters == null || chapters!.contains(i)) && _images![i] == null;
+    });
+  }
+
   int get _maxConcurrentTasks =>
       (appdata.settings["downloadThreads"] as num).toInt();
 
@@ -322,7 +333,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
       await LocalManager().saveCurrentDownloadingTasks();
     }
 
-    if (_images == null) {
+    if (_images == null || _isImageListIncomplete) {
       if (comic!.chapters == null) {
         _message = "Fetching image list...";
         notifyListeners();
@@ -346,7 +357,8 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
           _totalCount = _images!['']!.length;
         }
       } else {
-        _images = {};
+        // 上次获取中途失败或被暂停时,_images 里只有部分章节,这里接着补齐
+        _images ??= {};
         _totalCount = 0;
         int cpCount = 0;
         int totalCpCount =
@@ -357,6 +369,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
           }
           if (_images![i] != null) {
             _totalCount += _images![i]!.length;
+            cpCount++;
             continue;
           }
           _message = "Fetching image list ($cpCount/$totalCpCount)...";
@@ -379,6 +392,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
           } else {
             _images![i] = res.data;
             _totalCount += _images![i]!.length;
+            cpCount++;
           }
         }
       }
