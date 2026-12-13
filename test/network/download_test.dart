@@ -148,13 +148,13 @@ void main() {
     });
   });
 
-  tearDownAll(() {
+  tearDownAll(() async {
+    // Close every database holding files in the temp directory, otherwise
+    // Windows refuses to delete it and the directory is left behind.
     LocalManager().dispose();
-    try {
-      tempDir.deleteSync(recursive: true);
-    } catch (_) {
-      // The cache database stays open, which blocks deletion on Windows.
-    }
+    CacheManager().close();
+    await pumpEventQueue();
+    tempDir.deleteSync(recursive: true);
   });
 
   test(
