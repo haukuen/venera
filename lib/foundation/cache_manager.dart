@@ -93,6 +93,12 @@ class CacheManager {
   /// Get the singleton instance of CacheManager.
   factory CacheManager() => instance ??= CacheManager._create();
 
+  /// Close the database. The next call to [CacheManager] creates a new instance.
+  void close() {
+    instance = null;
+    _db.dispose();
+  }
+
   /// set cache size limit in MB
   void setLimitSize(int size) {
     _limitSize = size * 1024 * 1024;

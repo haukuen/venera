@@ -598,7 +598,7 @@ abstract class CBZ {
         errors.add('$epLabel: $e');
       } finally {
         cache.deleteSync(recursive: true);
-        File(tempCbzPath).deleteIgnoreError();
+        await File(tempCbzPath).deleteIgnoreError();
       }
       completed++;
     }
