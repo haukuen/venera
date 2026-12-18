@@ -65,12 +65,30 @@ abstract final class AppTheme {
     String? fontFamily,
     List<String>? fontFamilyFallback,
   }) {
-    final colorScheme = SeedColorScheme.fromSeeds(
+    var colorScheme = SeedColorScheme.fromSeeds(
       primaryKey: primary,
       secondaryKey: secondary,
       tertiaryKey: tertiary,
       brightness: brightness,
       tones: FlexTones.vividBackground(brightness),
+    );
+    // Glass surfaces are translucent so the app backdrop and scrolling
+    // content stay visible through every panel.
+    colorScheme = colorScheme.copyWith(
+      surface: colorScheme.surface.withValues(alpha: 0.62),
+      surfaceContainerLowest: colorScheme.surfaceContainerLowest.withValues(
+        alpha: 0.40,
+      ),
+      surfaceContainerLow: colorScheme.surfaceContainerLow.withValues(
+        alpha: 0.50,
+      ),
+      surfaceContainer: colorScheme.surfaceContainer.withValues(alpha: 0.60),
+      surfaceContainerHigh: colorScheme.surfaceContainerHigh.withValues(
+        alpha: 0.70,
+      ),
+      surfaceContainerHighest: colorScheme.surfaceContainerHighest.withValues(
+        alpha: 0.78,
+      ),
     );
     final base = ThemeData(
       colorScheme: colorScheme,
@@ -89,6 +107,8 @@ abstract final class AppTheme {
       );
     }
     return base.copyWith(
+      scaffoldBackgroundColor: Colors.transparent,
+      canvasColor: Colors.transparent,
       textTheme: textTheme,
       appBarTheme: _appBarTheme(textTheme, colorScheme),
       filledButtonTheme: _filledButtonTheme(textTheme, colorScheme),
@@ -221,10 +241,10 @@ abstract final class AppTheme {
 
   static AppBarTheme _appBarTheme(TextTheme text, ColorScheme colors) {
     return AppBarTheme(
-      backgroundColor: colors.surface,
+      backgroundColor: Colors.transparent,
       foregroundColor: colors.onSurface,
       elevation: 0,
-      scrolledUnderElevation: 2,
+      scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: text.titleLarge,
     );
@@ -236,9 +256,17 @@ abstract final class AppTheme {
   ) {
     return FilledButtonThemeData(
       style: ButtonStyle(
-        backgroundColor: WidgetStatePropertyAll<Color?>(colors.primary),
+        backgroundColor: WidgetStatePropertyAll<Color?>(
+          colors.primary.withValues(alpha: 0.78),
+        ),
         foregroundColor: WidgetStatePropertyAll<Color?>(colors.onPrimary),
         overlayColor: stateLayer(colors.onPrimary),
+        side: WidgetStatePropertyAll<BorderSide?>(
+          BorderSide(
+            color: colors.onPrimary.withValues(alpha: 0.30),
+            width: 0.7,
+          ),
+        ),
         textStyle: WidgetStatePropertyAll<TextStyle?>(text.labelLarge),
         shape: const WidgetStatePropertyAll<OutlinedBorder>(StadiumBorder()),
       ),
@@ -254,7 +282,7 @@ abstract final class AppTheme {
         foregroundColor: WidgetStatePropertyAll<Color?>(colors.primary),
         overlayColor: stateLayer(colors.primary),
         side: WidgetStatePropertyAll<BorderSide?>(
-          BorderSide(color: colors.outline, width: 1),
+          BorderSide(color: colors.onSurface.withValues(alpha: 0.28), width: 1),
         ),
         textStyle: WidgetStatePropertyAll<TextStyle?>(text.labelLarge),
         shape: const WidgetStatePropertyAll<OutlinedBorder>(StadiumBorder()),
@@ -292,14 +320,10 @@ abstract final class AppTheme {
     return DialogThemeData(
       backgroundColor: colors.surface,
       surfaceTintColor: Colors.transparent,
-      elevation: 2,
+      elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.xxl),
-        side: BorderSide(
-          color: colors.brightness == Brightness.dark
-              ? colors.outlineVariant
-              : Colors.transparent,
-        ),
+        side: BorderSide(color: colors.onSurface.withValues(alpha: 0.16)),
       ),
       titleTextStyle: text.titleMedium,
       contentTextStyle: text.bodyMedium,
@@ -313,8 +337,8 @@ abstract final class AppTheme {
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        side: BorderSide(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        side: BorderSide(color: colors.onSurface.withValues(alpha: 0.14)),
       ),
     );
   }
@@ -323,7 +347,7 @@ abstract final class AppTheme {
     return ChipThemeData(
       backgroundColor: colors.surface,
       selectedColor: colors.secondaryContainer,
-      side: BorderSide(color: colors.outline),
+      side: BorderSide(color: colors.onSurface.withValues(alpha: 0.18)),
       labelStyle: text.labelMedium,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -341,11 +365,11 @@ abstract final class AppTheme {
           Colors.transparent,
         ),
         side: WidgetStatePropertyAll<BorderSide?>(
-          BorderSide(color: colors.outlineVariant),
+          BorderSide(color: colors.onSurface.withValues(alpha: 0.16)),
         ),
         shape: WidgetStatePropertyAll<OutlinedBorder>(
           RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
+            borderRadius: BorderRadius.circular(AppRadius.xl),
           ),
         ),
       ),
@@ -359,10 +383,10 @@ abstract final class AppTheme {
     return PopupMenuThemeData(
       color: colors.surfaceContainer,
       surfaceTintColor: Colors.transparent,
-      elevation: 3,
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadius.sm),
-        side: BorderSide(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
+        side: BorderSide(color: colors.onSurface.withValues(alpha: 0.16)),
       ),
       textStyle: text.labelLarge,
     );
@@ -382,6 +406,7 @@ abstract final class AppTheme {
   static BottomSheetThemeData _bottomSheetTheme(ColorScheme colors) {
     return BottomSheetThemeData(
       backgroundColor: colors.surface,
+      modalBackgroundColor: colors.surface,
       surfaceTintColor: Colors.transparent,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(
@@ -419,7 +444,7 @@ abstract final class AppTheme {
 
   static DividerThemeData _dividerTheme(ColorScheme colors) {
     return DividerThemeData(
-      color: colors.outlineVariant,
+      color: colors.onSurface.withValues(alpha: 0.12),
       thickness: 1,
       space: 1,
     );
@@ -479,9 +504,9 @@ abstract final class AppTheme {
     ColorScheme colors,
   ) {
     return NavigationBarThemeData(
-      backgroundColor: colors.surface,
+      backgroundColor: Colors.transparent,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: colors.secondaryContainer,
+      indicatorColor: colors.secondaryContainer.withValues(alpha: 0.78),
       elevation: 0,
       labelTextStyle: WidgetStatePropertyAll<TextStyle?>(text.labelSmall),
       iconTheme: WidgetStateProperty.resolveWith((states) {
@@ -501,8 +526,8 @@ abstract final class AppTheme {
     ColorScheme colors,
   ) {
     return NavigationRailThemeData(
-      backgroundColor: colors.surface,
-      indicatorColor: colors.secondaryContainer,
+      backgroundColor: Colors.transparent,
+      indicatorColor: colors.secondaryContainer.withValues(alpha: 0.78),
       selectedIconTheme: IconThemeData(
         size: 24,
         color: colors.onSecondaryContainer,

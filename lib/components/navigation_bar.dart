@@ -101,7 +101,7 @@ class NaviPaneState extends State<NaviPane>
   static const _kTopBarHeight = 48.0;
 
   double get bottomBarHeight =>
-      _kBottomBarHeight + MediaQuery.of(context).padding.bottom;
+      _kBottomBarHeight + MediaQuery.of(context).padding.bottom + 10;
 
   void onNavigatorStateChange() {
     onRebuild(context);
@@ -262,32 +262,36 @@ class NaviPaneState extends State<NaviPane>
 
   Widget buildTop() {
     final topPadding = MediaQuery.of(context).padding.top;
-    return GlassContainer(
-      useOwnLayer: true,
-      shape: const LiquidRoundedSuperellipse(borderRadius: 20),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        type: MaterialType.transparency,
-        child: Container(
-          padding: EdgeInsets.only(left: 16, right: 16, top: topPadding),
-          height: _kTopBarHeight + topPadding,
-          width: double.infinity,
-          child: Row(
-            children: [
-              Text(
-                widget.paneItems[currentPage].label,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const Spacer(),
-              for (var action in widget.paneActions)
-                Tooltip(
-                  message: action.label,
-                  child: IconButton(
-                    icon: Icon(action.icon),
-                    onPressed: action.onTap,
-                  ),
+    return Padding(
+      padding: EdgeInsets.only(top: topPadding + 6, left: 12, right: 12),
+      child: GlassContainer(
+        useOwnLayer: true,
+        quality: _glassQuality(context),
+        shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Container(
+            padding: const EdgeInsets.only(left: 16, right: 16),
+            height: _kTopBarHeight,
+            width: double.infinity,
+            child: Row(
+              children: [
+                Text(
+                  widget.paneItems[currentPage].label,
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-            ],
+                const Spacer(),
+                for (var action in widget.paneActions)
+                  Tooltip(
+                    message: action.label,
+                    child: IconButton(
+                      icon: Icon(action.icon),
+                      onPressed: action.onTap,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -296,29 +300,32 @@ class NaviPaneState extends State<NaviPane>
 
   Widget buildBottom() {
     final bottomPadding = MediaQuery.of(context).padding.bottom;
-    return GlassContainer(
-      useOwnLayer: true,
-      shape: const LiquidRoundedSuperellipse(borderRadius: 24),
-      clipBehavior: Clip.antiAlias,
-      child: Material(
-        type: MaterialType.transparency,
-        textStyle: Theme.of(context).textTheme.labelSmall,
-        child: Container(
-          height: _kBottomBarHeight + bottomPadding,
-          padding: EdgeInsets.only(bottom: bottomPadding),
-          child: Row(
-            children: List<Widget>.generate(widget.paneItems.length, (index) {
-              return Expanded(
-                child: _SingleBottomNaviWidget(
-                  enabled: currentPage == index,
-                  entry: widget.paneItems[index],
-                  onTap: () {
-                    updatePage(index);
-                  },
-                  key: ValueKey(index),
-                ),
-              );
-            }),
+    return Padding(
+      padding: EdgeInsets.only(left: 16, right: 16, bottom: bottomPadding + 10),
+      child: GlassContainer(
+        useOwnLayer: true,
+        quality: _glassQuality(context),
+        shape: const LiquidRoundedSuperellipse(borderRadius: 28),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          type: MaterialType.transparency,
+          textStyle: Theme.of(context).textTheme.labelSmall,
+          child: SizedBox(
+            height: _kBottomBarHeight,
+            child: Row(
+              children: List<Widget>.generate(widget.paneItems.length, (index) {
+                return Expanded(
+                  child: _SingleBottomNaviWidget(
+                    enabled: currentPage == index,
+                    entry: widget.paneItems[index],
+                    onTap: () {
+                      updatePage(index);
+                    },
+                    key: ValueKey(index),
+                  ),
+                );
+              }),
+            ),
           ),
         ),
       ),
@@ -330,6 +337,7 @@ class NaviPaneState extends State<NaviPane>
     const paddingHorizontal = 12.0;
     return GlassContainer(
       useOwnLayer: true,
+      quality: _glassQuality(context),
       shape: const LiquidRoundedSuperellipse(borderRadius: 24),
       clipBehavior: Clip.antiAlias,
       child: Material(

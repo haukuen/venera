@@ -79,7 +79,7 @@ void main() {
     test('are populated for both brightnesses', () {
       for (final brightness in [Brightness.light, Brightness.dark]) {
         final theme = buildTheme(brightness: brightness);
-        expect(theme.appBarTheme.backgroundColor, theme.colorScheme.surface);
+        expect(theme.appBarTheme.backgroundColor, Colors.transparent);
         expect(theme.appBarTheme.titleTextStyle, isNotNull);
         expect(theme.filledButtonTheme.style, isNotNull);
         expect(theme.outlinedButtonTheme.style, isNotNull);
@@ -103,7 +103,7 @@ void main() {
       final colors = theme.colorScheme;
       expect(
         theme.filledButtonTheme.style?.backgroundColor?.resolve({}),
-        colors.primary,
+        colors.primary.withValues(alpha: 0.78),
       );
       expect(
         theme.filledButtonTheme.style?.foregroundColor?.resolve({}),
@@ -115,13 +115,15 @@ void main() {
       );
       expect(
         theme.outlinedButtonTheme.style?.side?.resolve({})?.color,
-        colors.outline,
+        colors.onSurface.withValues(alpha: 0.28),
       );
     });
 
-    test('surfaces are opaque so the app keeps a flat look', () {
+    test('surfaces are translucent glass with transparent tint', () {
       for (final brightness in [Brightness.light, Brightness.dark]) {
         final theme = buildTheme(brightness: brightness);
+        expect(theme.scaffoldBackgroundColor, Colors.transparent);
+        expect(theme.colorScheme.surface.a, lessThan(1.0));
         expect(theme.dialogTheme.backgroundColor, theme.colorScheme.surface);
         expect(theme.dialogTheme.surfaceTintColor, Colors.transparent);
         expect(theme.cardTheme.surfaceTintColor, Colors.transparent);

@@ -1,5 +1,13 @@
 part of 'components.dart';
 
+/// Apple's Liquid Glass navigation chrome uses the full refraction pipeline
+/// on iOS. Other platforms and widget tests keep the lightweight shader.
+GlassQuality _glassQuality(BuildContext context) {
+  return Theme.of(context).platform == TargetPlatform.iOS
+      ? GlassQuality.premium
+      : GlassQuality.standard;
+}
+
 class BlurEffect extends StatelessWidget {
   final Widget child;
 
@@ -16,16 +24,14 @@ class BlurEffect extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: borderRadius ?? BorderRadius.zero,
-      child: BackdropFilter(
-        filter: ui.ImageFilter.blur(
-          sigmaX: blur,
-          sigmaY: blur,
-          tileMode: TileMode.mirror,
-        ),
-        child: child,
+    return GlassContainer(
+      useOwnLayer: true,
+      quality: _glassQuality(context),
+      shape: LiquidRoundedSuperellipse(
+        borderRadius: borderRadius?.topLeft.x ?? 18,
       ),
+      clipBehavior: Clip.antiAlias,
+      child: child,
     );
   }
 }
@@ -51,6 +57,7 @@ class PopoverSurface extends StatelessWidget {
   Widget build(BuildContext context) {
     return GlassContainer(
       useOwnLayer: true,
+      quality: _glassQuality(context),
       shape: LiquidRoundedSuperellipse(borderRadius: radius),
       clipBehavior: Clip.antiAlias,
       child: Material(type: MaterialType.transparency, child: child),

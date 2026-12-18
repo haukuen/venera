@@ -329,6 +329,7 @@ class ContentDialog extends StatelessWidget {
       elevation: 0,
       child: GlassContainer(
         useOwnLayer: true,
+        quality: _glassQuality(context),
         shape: const LiquidRoundedSuperellipse(borderRadius: 28),
         clipBehavior: Clip.antiAlias,
         child: AnimatedSize(

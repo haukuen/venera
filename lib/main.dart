@@ -422,10 +422,38 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                     ),
                   );
                 }
+                final glassTheme = Theme.of(context);
+                final glassBase = glassTheme.brightness == Brightness.dark
+                    ? const Color(0xFF080A10)
+                    : const Color(0xFFF4F6FC);
+                final glassColors = glassTheme.colorScheme;
                 return _SystemUiProvider(
-                  Material(
-                    color: App.isLinux ? Colors.transparent : null,
-                    child: widget,
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Color.alphaBlend(
+                            glassColors.primary.withValues(alpha: 0.30),
+                            glassBase,
+                          ),
+                          Color.alphaBlend(
+                            glassColors.tertiary.withValues(alpha: 0.22),
+                            glassBase,
+                          ),
+                          Color.alphaBlend(
+                            glassColors.secondary.withValues(alpha: 0.26),
+                            glassBase,
+                          ),
+                        ],
+                        stops: const [0.0, 0.55, 1.0],
+                      ),
+                    ),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: widget,
+                    ),
                   ),
                 );
               }

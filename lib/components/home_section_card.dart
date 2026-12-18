@@ -20,23 +20,26 @@ class HomeSectionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
+    return GlassContainer(
+      useOwnLayer: true,
+      quality: _glassQuality(context),
+      shape: const LiquidRoundedSuperellipse(borderRadius: AppRadius.xl),
       margin: const EdgeInsets.all(AppSpace.sm),
-      decoration: BoxDecoration(
-        border: Border.all(color: context.colorScheme.outlineVariant),
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        onTap: onTap,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _buildTitleRow(context),
-            if (content != null) content!,
-            if (actions != null) actions!,
-          ],
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.xl),
+          onTap: onTap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildTitleRow(context),
+              if (content != null) content!,
+              if (actions != null) actions!,
+            ],
+          ),
         ),
       ),
     );

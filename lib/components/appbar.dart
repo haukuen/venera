@@ -124,11 +124,15 @@ class _AppbarState extends State<Appbar> {
         child: content,
       );
     } else {
-      return GlassContainer(
-        useOwnLayer: true,
-        shape: const LiquidRoundedSuperellipse(borderRadius: 20),
-        clipBehavior: Clip.antiAlias,
-        child: content,
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: GlassContainer(
+          useOwnLayer: true,
+          quality: _glassQuality(context),
+          shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+          clipBehavior: Clip.antiAlias,
+          child: content,
+        ),
       );
     }
   }
@@ -236,13 +240,17 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
     }
     if (style == AppbarStyle.blur) {
       return SizedBox.expand(
-        child: GlassContainer(
-          useOwnLayer: true,
-          shape: LiquidRoundedSuperellipse(
-            borderRadius: radius > 0 ? radius : 20,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: GlassContainer(
+            useOwnLayer: true,
+            quality: _glassQuality(context),
+            shape: LiquidRoundedSuperellipse(
+              borderRadius: radius > 0 ? radius : 24,
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Material(type: MaterialType.transparency, child: body),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: Material(type: MaterialType.transparency, child: body),
         ),
       );
     } else {
