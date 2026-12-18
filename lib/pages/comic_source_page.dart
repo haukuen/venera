@@ -203,8 +203,9 @@ class _BodyState extends State<_Body> {
         if (!App.rootContext.mounted) return;
         await showDialog(
           context: App.rootContext,
-          builder: (context) => AlertDialog(
-            title: const Text("Reload Configs"),
+          builder: (context) => ContentDialog(
+            title: "Reload Configs",
+            content: const SizedBox.shrink(),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context),

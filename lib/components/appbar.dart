@@ -77,11 +77,14 @@ class _AppbarState extends State<Appbar> {
 
   @override
   Widget build(BuildContext context) {
+    final isGlass = widget.style == AppbarStyle.blur;
     var content = Container(
       decoration: BoxDecoration(
         color:
             widget.backgroundColor ??
-            context.colorScheme.surface.toOpacity(0.86),
+            (isGlass
+                ? Colors.transparent
+                : context.colorScheme.surface.toOpacity(0.86)),
       ),
       height: _kAppBarHeight + context.padding.top,
       child: Row(
@@ -111,6 +114,9 @@ class _AppbarState extends State<Appbar> {
         ],
       ).paddingTop(context.padding.top),
     );
+    if (widget.style == AppbarStyle.plain) {
+      return content;
+    }
     if (widget.style == AppbarStyle.shadow) {
       return Material(
         color: context.colorScheme.surface,
@@ -118,12 +124,17 @@ class _AppbarState extends State<Appbar> {
         child: content,
       );
     } else {
-      return BlurEffect(blur: _scrolledUnder ? 15 : 0, child: content);
+      return GlassContainer(
+        useOwnLayer: true,
+        shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+        clipBehavior: Clip.antiAlias,
+        child: content,
+      );
     }
   }
 }
 
-enum AppbarStyle { blur, shadow }
+enum AppbarStyle { blur, shadow, plain }
 
 class SliverAppbar extends StatelessWidget {
   const SliverAppbar({
@@ -220,16 +231,18 @@ class _MySliverAppBarDelegate extends SliverPersistentHeaderDelegate {
       ],
     ).paddingTop(topPadding);
 
+    if (style == AppbarStyle.plain) {
+      return SizedBox.expand(child: body);
+    }
     if (style == AppbarStyle.blur) {
       return SizedBox.expand(
-        child: BlurEffect(
-          blur: 15,
-          child: Material(
-            color: context.colorScheme.surface.toOpacity(0.86),
-            elevation: 0,
-            borderRadius: BorderRadius.circular(radius),
-            child: body,
+        child: GlassContainer(
+          useOwnLayer: true,
+          shape: LiquidRoundedSuperellipse(
+            borderRadius: radius > 0 ? radius : 20,
           ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(type: MaterialType.transparency, child: body),
         ),
       );
     } else {

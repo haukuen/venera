@@ -261,59 +261,65 @@ class NaviPaneState extends State<NaviPane>
   }
 
   Widget buildTop() {
-    return Material(
-      child: Container(
-        padding: const EdgeInsets.only(left: 16, right: 16),
-        height: _kTopBarHeight,
-        width: double.infinity,
-        child: Row(
-          children: [
-            Text(
-              widget.paneItems[currentPage].label,
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const Spacer(),
-            for (var action in widget.paneActions)
-              Tooltip(
-                message: action.label,
-                child: IconButton(
-                  icon: Icon(action.icon),
-                  onPressed: action.onTap,
-                ),
+    final topPadding = MediaQuery.of(context).padding.top;
+    return GlassContainer(
+      useOwnLayer: true,
+      shape: const LiquidRoundedSuperellipse(borderRadius: 20),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Container(
+          padding: EdgeInsets.only(left: 16, right: 16, top: topPadding),
+          height: _kTopBarHeight + topPadding,
+          width: double.infinity,
+          child: Row(
+            children: [
+              Text(
+                widget.paneItems[currentPage].label,
+                style: Theme.of(context).textTheme.titleMedium,
               ),
-          ],
+              const Spacer(),
+              for (var action in widget.paneActions)
+                Tooltip(
+                  message: action.label,
+                  child: IconButton(
+                    icon: Icon(action.icon),
+                    onPressed: action.onTap,
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget buildBottom() {
-    return Material(
-      textStyle: Theme.of(context).textTheme.labelSmall,
-      elevation: 0,
-      child: Container(
-        height: _kBottomBarHeight,
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant,
-              width: 1,
-            ),
+    final bottomPadding = MediaQuery.of(context).padding.bottom;
+    return GlassContainer(
+      useOwnLayer: true,
+      shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        textStyle: Theme.of(context).textTheme.labelSmall,
+        child: Container(
+          height: _kBottomBarHeight + bottomPadding,
+          padding: EdgeInsets.only(bottom: bottomPadding),
+          child: Row(
+            children: List<Widget>.generate(widget.paneItems.length, (index) {
+              return Expanded(
+                child: _SingleBottomNaviWidget(
+                  enabled: currentPage == index,
+                  entry: widget.paneItems[index],
+                  onTap: () {
+                    updatePage(index);
+                  },
+                  key: ValueKey(index),
+                ),
+              );
+            }),
           ),
-        ),
-        child: Row(
-          children: List<Widget>.generate(widget.paneItems.length, (index) {
-            return Expanded(
-              child: _SingleBottomNaviWidget(
-                enabled: currentPage == index,
-                entry: widget.paneItems[index],
-                onTap: () {
-                  updatePage(index);
-                },
-                key: ValueKey(index),
-              ),
-            );
-          }),
         ),
       ),
     );
@@ -322,49 +328,50 @@ class NaviPaneState extends State<NaviPane>
   Widget buildLeft() {
     final value = controller.value;
     const paddingHorizontal = 12.0;
-    return Material(
-      child: Container(
-        width:
-            _kFoldedSideBarWidth +
-            (_kSideBarWidth - _kFoldedSideBarWidth) * ((value - 2).clamp(0, 1)),
-        height: double.infinity,
-        padding: const EdgeInsets.symmetric(horizontal: paddingHorizontal),
-        decoration: BoxDecoration(
-          border: Border(
-            right: BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant,
-              width: 1.0,
-            ),
+    return GlassContainer(
+      useOwnLayer: true,
+      shape: const LiquidRoundedSuperellipse(borderRadius: 24),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: Container(
+          width:
+              _kFoldedSideBarWidth +
+              (_kSideBarWidth - _kFoldedSideBarWidth) *
+                  ((value - 2).clamp(0, 1)),
+          height: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: paddingHorizontal),
+          child: Column(
+            children: [
+              DragToMoveArea(
+                child: SizedBox(
+                  height: 16 + MediaQuery.of(context).padding.top,
+                ),
+              ),
+              ...List<Widget>.generate(
+                widget.paneItems.length,
+                (index) => _SideNaviWidget(
+                  enabled: currentPage == index,
+                  entry: widget.paneItems[index],
+                  showTitle: value == 3,
+                  onTap: () {
+                    updatePage(index);
+                  },
+                  key: ValueKey(index),
+                ),
+              ),
+              const Expanded(child: DragToMoveArea(child: SizedBox.expand())),
+              ...List<Widget>.generate(
+                widget.paneActions.length,
+                (index) => _PaneActionWidget(
+                  entry: widget.paneActions[index],
+                  showTitle: value == 3,
+                  key: ValueKey(index + widget.paneItems.length),
+                ),
+              ),
+              const DragToMoveArea(child: SizedBox(height: 16)),
+            ],
           ),
-        ),
-        child: Column(
-          children: [
-            DragToMoveArea(
-              child: SizedBox(height: 16 + MediaQuery.of(context).padding.top),
-            ),
-            ...List<Widget>.generate(
-              widget.paneItems.length,
-              (index) => _SideNaviWidget(
-                enabled: currentPage == index,
-                entry: widget.paneItems[index],
-                showTitle: value == 3,
-                onTap: () {
-                  updatePage(index);
-                },
-                key: ValueKey(index),
-              ),
-            ),
-            const Expanded(child: DragToMoveArea(child: SizedBox.expand())),
-            ...List<Widget>.generate(
-              widget.paneActions.length,
-              (index) => _PaneActionWidget(
-                entry: widget.paneActions[index],
-                showTitle: value == 3,
-                key: ValueKey(index + widget.paneItems.length),
-              ),
-            ),
-            const DragToMoveArea(child: SizedBox(height: 16)),
-          ],
         ),
       ),
     );
@@ -688,7 +695,7 @@ class _NaviMainViewState extends State<_NaviMainView> {
     var shouldShowAppBar = state.controller.value < 2;
     return Column(
       children: [
-        if (shouldShowAppBar) state.buildTop().paddingTop(context.padding.top),
+        if (shouldShowAppBar) state.buildTop(),
         Expanded(
           child: MediaQuery.removePadding(
             context: context,
@@ -699,8 +706,7 @@ class _NaviMainViewState extends State<_NaviMainView> {
             ),
           ),
         ),
-        if (shouldShowAppBar)
-          state.buildBottom().paddingBottom(context.padding.bottom),
+        if (shouldShowAppBar) state.buildBottom(),
       ],
     );
   }

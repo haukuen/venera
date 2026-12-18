@@ -49,30 +49,11 @@ class PopoverSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.colorScheme;
-    final borderRadius = BorderRadius.circular(radius);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: borderRadius,
-        border: context.brightness == Brightness.dark
-            ? Border.all(color: colors.outlineVariant)
-            : null,
-        boxShadow: [
-          BoxShadow(
-            color: colors.shadow.toOpacity(0.2),
-            blurRadius: elevation,
-            blurStyle: BlurStyle.outer,
-          ),
-        ],
-      ),
-      child: BlurEffect(
-        borderRadius: borderRadius,
-        child: Material(
-          color: colors.surface.toOpacity(opacity),
-          borderRadius: borderRadius,
-          child: child,
-        ),
-      ),
+    return GlassContainer(
+      useOwnLayer: true,
+      shape: LiquidRoundedSuperellipse(borderRadius: radius),
+      clipBehavior: Clip.antiAlias,
+      child: Material(type: MaterialType.transparency, child: child),
     );
   }
 }
