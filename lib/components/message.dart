@@ -303,6 +303,7 @@ class ContentDialog extends StatelessWidget {
                   ),
                   title: Text(title!),
                   backgroundColor: Colors.transparent,
+                  style: AppbarStyle.plain,
                 )
               : const SizedBox.shrink(),
           this.content,
@@ -322,20 +323,30 @@ class ContentDialog extends StatelessWidget {
       insetPadding: context.width < 400
           ? const EdgeInsets.symmetric(horizontal: 4)
           : const EdgeInsets.symmetric(horizontal: 16),
-      child: AnimatedSize(
-        duration: const Duration(milliseconds: 200),
-        alignment: Alignment.topCenter,
-        child: IntrinsicWidth(
-          child: ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: 600,
-              minWidth: math.min(400, context.width - 16),
-            ),
-            child: MediaQuery.removePadding(
-              removeTop: true,
-              removeBottom: true,
-              context: context,
-              child: content,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
+      shadowColor: Colors.transparent,
+      elevation: 0,
+      child: GlassContainer(
+        useOwnLayer: true,
+        quality: _glassQuality(context),
+        shape: const LiquidRoundedSuperellipse(borderRadius: 28),
+        clipBehavior: Clip.antiAlias,
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 200),
+          alignment: Alignment.topCenter,
+          child: IntrinsicWidth(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxWidth: 600,
+                minWidth: math.min(400, context.width - 16),
+              ),
+              child: MediaQuery.removePadding(
+                removeTop: true,
+                removeBottom: true,
+                context: context,
+                child: content,
+              ),
             ),
           ),
         ),
