@@ -37,7 +37,30 @@ const _kLeftBarWidth = 256.0;
 const _kTwoPanelChangeWidth = changePointTwoPane;
 
 class FavoritesPage extends StatefulWidget {
-  const FavoritesPage({super.key});
+  const FavoritesPage({
+    this.embedded = false,
+    this.onComicTap,
+    this.onComicDoubleTap,
+    this.selectedComic,
+    super.key,
+  });
+
+  /// Hosted inside another shell (the desktop library) that supplies its own
+  /// folder navigation. The built-in left bar is not drawn and the body fills
+  /// the whole width.
+  final bool embedded;
+
+  /// Intercepts a tap on a comic tile in the normal (non-multi-select) mode.
+  /// Return `true` to consume it; `false`/`null` falls through to the default
+  /// open behaviour driven by the `onClickFavorite` setting.
+  final bool Function(Comic comic)? onComicTap;
+
+  /// Double-tap on a comic tile. When `onComicTap` is set this is the
+  /// "open" gesture; falls through to the default when it returns false.
+  final bool Function(Comic comic)? onComicDoubleTap;
+
+  /// The tile drawn with the selection outline (quick-preview target).
+  final Comic? selectedComic;
 
   @override
   State<FavoritesPage> createState() => _FavoritesPageState();
@@ -81,6 +104,12 @@ class _FavoritesPageState extends State<FavoritesPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return IconTheme(
+        data: IconThemeData(color: Theme.of(context).colorScheme.secondary),
+        child: buildBody(),
+      );
+    }
     return IconTheme(
       data: IconThemeData(color: Theme.of(context).colorScheme.secondary),
       child: Stack(

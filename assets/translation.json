@@ -551,7 +551,20 @@
     "No devices": "没有设备",
     "This device": "本设备",
     "Remove Device": "删除设备",
-    "Delete device @d from the sync server? Changes not yet synced to other devices will be lost.": "将从同步服务器删除设备 @d？该设备尚未同步到其他设备的更改将会丢失。"
+    "Delete device @d from the sync server? Changes not yet synced to other devices will be lost.": "将从同步服务器删除设备 @d？该设备尚未同步到其他设备的更改将会丢失。",
+    "Library": "书架",
+    "Quick Views": "快捷视图",
+    "All Favorites": "全部收藏",
+    "Downloads": "下载管理",
+    "No downloads": "没有进行中的下载",
+    "Filter folders": "筛选收藏夹",
+    "Show less": "收起",
+    "Show @c more": "展开其余 @c 个",
+    "Not started": "未开始",
+    "Continue Chapter @ep": "继续第 @ep 章",
+    "Select a comic to preview": "选择一本漫画以预览",
+    "Syncing": "同步中",
+    "Synced": "已同步"
   },
   "zh_TW": {
     "Home": "首頁",
@@ -1105,6 +1118,19 @@
     "No devices": "沒有裝置",
     "This device": "本裝置",
     "Remove Device": "刪除裝置",
-    "Delete device @d from the sync server? Changes not yet synced to other devices will be lost.": "將從同步伺服器刪除裝置 @d？該裝置尚未同步到其他裝置的變更將會遺失。"
+    "Delete device @d from the sync server? Changes not yet synced to other devices will be lost.": "將從同步伺服器刪除裝置 @d？該裝置尚未同步到其他裝置的變更將會遺失。",
+    "Library": "書架",
+    "Quick Views": "快捷檢視",
+    "All Favorites": "全部收藏",
+    "Downloads": "下載管理",
+    "No downloads": "沒有進行中的下載",
+    "Filter folders": "篩選收藏夾",
+    "Show less": "收起",
+    "Show @c more": "展開其餘 @c 個",
+    "Not started": "未開始",
+    "Continue Chapter @ep": "繼續第 @ep 章",
+    "Select a comic to preview": "選擇一本漫畫以預覽",
+    "Syncing": "同步中",
+    "Synced": "已同步"
   }
 }

@@ -29,12 +29,17 @@ class WindowFrameController extends InheritedWidget {
   /// Removes a close listener.
   final void Function(WindowCloseListener listener) removeCloseListener;
 
+  /// Runs the close flow (every close listener, then exit). Lets a shell that
+  /// hides the frame and draws its own buttons close the window the same way.
+  final void Function() requestClose;
+
   const WindowFrameController._create({
     required this.isWindowFrameHidden,
     required this.setWindowFrame,
     required this.setWindowFrameBackgroundTransparent,
     required this.addCloseListener,
     required this.removeCloseListener,
+    required this.requestClose,
     required super.child,
   });
 
@@ -54,6 +59,12 @@ class WindowFrame extends StatefulWidget {
 
   static WindowFrameController of(BuildContext context) {
     return context.dependOnInheritedWidgetOfExactType<WindowFrameController>()!;
+  }
+
+  /// Like [of], but returns null when there is no WindowFrame above
+  /// [context] (e.g. the test VM).
+  static WindowFrameController? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<WindowFrameController>();
   }
 }
 
@@ -169,7 +180,7 @@ class _WindowFrameState extends State<WindowFrame> {
                               onPressed: debug,
                               child: Text('Debug'),
                             ),
-                          if (!App.isMacOS) _WindowButtons(onClose: _onClose),
+                          if (!App.isMacOS) WindowButtons(onClose: _onClose),
                         ],
                       ),
                     );
@@ -191,21 +202,25 @@ class _WindowFrameState extends State<WindowFrame> {
       setWindowFrameBackgroundTransparent: setWindowFrameBackgroundTransparent,
       addCloseListener: addCloseListener,
       removeCloseListener: removeCloseListener,
+      requestClose: _onClose,
       child: body,
     );
   }
 }
 
-class _WindowButtons extends StatefulWidget {
-  const _WindowButtons({required this.onClose});
+/// The minimize / maximize / close buttons. Public so a shell that hides the
+/// window frame ([WindowFrame.of(context).setWindowFrame(false)]) can draw
+/// the same buttons inside its own title bar.
+class WindowButtons extends StatefulWidget {
+  const WindowButtons({super.key, required this.onClose});
 
-  final void Function() onClose;
+  final VoidCallback onClose;
 
   @override
-  State<_WindowButtons> createState() => _WindowButtonsState();
+  State<WindowButtons> createState() => WindowButtonsState();
 }
 
-class _WindowButtonsState extends State<_WindowButtons> with WindowListener {
+class WindowButtonsState extends State<WindowButtons> with WindowListener {
   bool isMaximized = false;
 
   @override

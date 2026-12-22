@@ -7,7 +7,11 @@ import 'package:venera/foundation/history.dart';
 import 'package:venera/utils/translations.dart';
 
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({super.key});
+  const HistoryPage({this.embedded = false, super.key});
+
+  /// Hosted in a shell that supplies its own navigation (the desktop
+  /// library): the normal-mode back button is not drawn.
+  final bool embedded;
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -384,33 +388,35 @@ class _HistoryPageState extends State<HistoryPage> {
         body: SmoothCustomScrollView(
           slivers: [
             SliverAppbar(
-              leading: Tooltip(
-                message: multiSelectMode
-                    ? "Cancel".tl
-                    : _isSearchMode
-                    ? "Cancel".tl
-                    : "Back".tl,
-                child: IconButton(
-                  onPressed: () {
-                    if (multiSelectMode) {
-                      setState(() {
-                        multiSelectMode = false;
-                        selectedComics.clear();
-                      });
-                    } else if (_isSearchMode) {
-                      setState(() {
-                        _isSearchMode = false;
-                        _searchQuery = '';
-                      });
-                    } else {
-                      context.pop();
-                    }
-                  },
-                  icon: multiSelectMode || _isSearchMode
-                      ? const Icon(Icons.close)
-                      : const Icon(Icons.arrow_back),
-                ),
-              ),
+              leading: widget.embedded && !multiSelectMode && !_isSearchMode
+                  ? const SizedBox()
+                  : Tooltip(
+                      message: multiSelectMode
+                          ? "Cancel".tl
+                          : _isSearchMode
+                          ? "Cancel".tl
+                          : "Back".tl,
+                      child: IconButton(
+                        onPressed: () {
+                          if (multiSelectMode) {
+                            setState(() {
+                              multiSelectMode = false;
+                              selectedComics.clear();
+                            });
+                          } else if (_isSearchMode) {
+                            setState(() {
+                              _isSearchMode = false;
+                              _searchQuery = '';
+                            });
+                          } else {
+                            context.pop();
+                          }
+                        },
+                        icon: multiSelectMode || _isSearchMode
+                            ? const Icon(Icons.close)
+                            : const Icon(Icons.arrow_back),
+                      ),
+                    ),
               title: multiSelectMode
                   ? Text(selectedComics.length.toString())
                   : _isSearchMode

@@ -22,7 +22,11 @@ import 'package:zip_flutter/zip_flutter.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 class LocalComicsPage extends StatefulWidget {
-  const LocalComicsPage({super.key});
+  const LocalComicsPage({this.embedded = false, super.key});
+
+  /// Hosted in a shell that supplies its own navigation (the desktop
+  /// library): the normal-mode back button is not drawn.
+  final bool embedded;
 
   @override
   State<LocalComicsPage> createState() => _LocalComicsPageState();
@@ -300,24 +304,26 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
         slivers: [
           if (!searchMode)
             SliverAppbar(
-              leading: Tooltip(
-                message: multiSelectMode ? "Cancel".tl : "Back".tl,
-                child: IconButton(
-                  onPressed: () {
-                    if (multiSelectMode) {
-                      setState(() {
-                        multiSelectMode = false;
-                        selectedComics.clear();
-                      });
-                    } else {
-                      context.pop();
-                    }
-                  },
-                  icon: multiSelectMode
-                      ? const Icon(Icons.close)
-                      : const Icon(Icons.arrow_back),
-                ),
-              ),
+              leading: widget.embedded && !multiSelectMode
+                  ? const SizedBox()
+                  : Tooltip(
+                      message: multiSelectMode ? "Cancel".tl : "Back".tl,
+                      child: IconButton(
+                        onPressed: () {
+                          if (multiSelectMode) {
+                            setState(() {
+                              multiSelectMode = false;
+                              selectedComics.clear();
+                            });
+                          } else {
+                            context.pop();
+                          }
+                        },
+                        icon: multiSelectMode
+                            ? const Icon(Icons.close)
+                            : const Icon(Icons.arrow_back),
+                      ),
+                    ),
               title: multiSelectMode
                   ? Text(selectedComics.length.toString())
                   : Text("Local".tl),

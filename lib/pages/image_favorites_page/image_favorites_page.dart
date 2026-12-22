@@ -28,9 +28,14 @@ part "image_favorites_photo_view.dart";
 part "image_favorites_gallery_page.dart";
 
 class ImageFavoritesPage extends StatefulWidget {
-  const ImageFavoritesPage({super.key, this.initialKeyword});
+  const ImageFavoritesPage({super.key, this.initialKeyword, this.embedded});
 
   final String? initialKeyword;
+
+  /// Hosted in a shell that supplies its own navigation (the desktop
+  /// library). The page's own app bar has no back button to hide, so this
+  /// only exists to keep the embedded constructor uniform.
+  final bool? embedded;
 
   @override
   State<ImageFavoritesPage> createState() => _ImageFavoritesPageState();

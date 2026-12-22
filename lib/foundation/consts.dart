@@ -19,6 +19,11 @@ const changePoint2 = 1300;
 /// layout is recommended over stacking.
 const changePointTwoPane = 720;
 
+/// Minimum window width for the desktop shell's three-pane library: the view
+/// tree, the comic grid and the quick preview panel side by side. Below this
+/// the preview panel is hidden and the grid gets the room.
+const changePointThreePane = 1100;
+
 /// Default user agent for http requests.
 const webUA =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/119.0.0.0 Safari/537.36";

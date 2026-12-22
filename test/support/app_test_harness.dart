@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:venera/foundation/app_theme.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/history.dart';
+import 'package:venera/foundation/local.dart';
 
 import 'package:venera/foundation/read_later.dart';
 import 'package:venera/utils/translations.dart';
@@ -62,10 +64,32 @@ Future<void> initAppForTest() async {
   appdata.settings['quickFavorite'] = 'No';
   await HistoryManager().init();
   await LocalFavoritesManager().init();
-  // LocalManager().init() is skipped: it awaits ComicSourceManager, which
-  // spins up the JS engine isolate and cannot run in the test VM.
+  // LocalManager().init() is skipped by default: it awaits ComicSourceManager,
+  // which spins up the JS engine isolate and cannot run in the test VM.
   await ReadLaterManager().init();
   _initialised = true;
+}
+
+/// Brings up [LocalManager]'s SQLite tables for pages that read local-comic
+/// counts or the download queue.
+///
+/// [LocalManager.init] never completes in the test VM — its last step waits
+/// for ComicSourceManager, which needs the JS engine. The database and the
+/// storage path, which are all the UI reads, are ready before that, so the
+/// init is left running and only the directory it creates is awaited.
+Future<void> initLocalManagerForTest() async {
+  await initAppForTest();
+  unawaited(LocalManager().init());
+  await _waitUntil(() => Directory('${App.dataPath}/local').existsSync());
+  await pumpEventQueue();
+}
+
+Future<void> _waitUntil(bool Function() condition) async {
+  for (var i = 0; i < 200; i++) {
+    if (condition()) return;
+    await Future<void>.delayed(const Duration(milliseconds: 10));
+  }
+  fail('condition not met within 2s');
 }
 
 /// A window/text configuration to render a page under.

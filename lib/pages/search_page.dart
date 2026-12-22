@@ -20,7 +20,11 @@ import 'comic_details_page/comic_page.dart';
 import 'comic_source_page.dart';
 
 class SearchPage extends StatefulWidget {
-  const SearchPage({super.key});
+  const SearchPage({this.initialText, super.key});
+
+  /// When set, the page runs this query immediately instead of waiting for
+  /// input — used by the desktop shell's persistent search box.
+  final String? initialText;
 
   @override
   State<SearchPage> createState() => _SearchPageState();
@@ -156,6 +160,13 @@ class _SearchPageState extends State<SearchPage> {
     controller = SearchBarController(onSearch: search);
     appdata.settings.addListener(updateSearchSourcesIfNeeded);
     super.initState();
+    final initial = widget.initialText;
+    if (initial != null && initial.trim().isNotEmpty) {
+      controller.text = initial;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) search(initial);
+      });
+    }
   }
 
   @override
