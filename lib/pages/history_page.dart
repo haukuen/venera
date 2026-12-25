@@ -4,14 +4,33 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/history.dart';
+import 'package:venera/pages/comic_details_page/comic_page.dart';
 import 'package:venera/utils/translations.dart';
 
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({this.embedded = false, super.key});
+  const HistoryPage({
+    this.embedded = false,
+    this.onComicTap,
+    this.onComicDoubleTap,
+    this.selectedComic,
+    super.key,
+  });
 
   /// Hosted in a shell that supplies its own navigation (the desktop
   /// library): the normal-mode back button is not drawn.
   final bool embedded;
+
+  /// Intercepts a tap on a history tile outside multi-select mode. Return
+  /// `true` to consume it; `false`/`null` falls through to opening the
+  /// details page. The desktop library uses this to preview instead.
+  final bool Function(Comic comic)? onComicTap;
+
+  /// Double-tap on a history tile. Consumed the same way as [onComicTap];
+  /// otherwise the default open runs. This is the desktop "open" gesture.
+  final bool Function(Comic comic)? onComicDoubleTap;
+
+  /// The tile drawn with the selection outline (quick-preview target).
+  final Comic? selectedComic;
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -152,6 +171,19 @@ class _HistoryPageState extends State<HistoryPage> {
     }
   }
 
+  /// The default tap action for a history tile: open the comic's details.
+  void _openDetails(Comic c, int heroID) {
+    App.mainNavigatorKey?.currentContext?.to(
+      () => ComicPage(
+        id: c.id,
+        sourceKey: c.sourceKey,
+        cover: c.cover,
+        title: c.title,
+        heroID: heroID,
+      ),
+    );
+  }
+
   List<History> get _filteredComics {
     if (_searchQuery.isEmpty) return comics;
     final query = _searchQuery.toLowerCase();
@@ -215,6 +247,7 @@ class _HistoryPageState extends State<HistoryPage> {
           listenToManagers: false,
           comics: items,
           selections: selectedComics,
+          selectedComic: widget.selectedComic,
           onLongPressed: null,
           onTap: multiSelectMode
               ? (c, heroID) {
@@ -229,7 +262,16 @@ class _HistoryPageState extends State<HistoryPage> {
                     }
                   });
                 }
-              : null,
+              : (c, heroID) {
+                  if (widget.onComicTap?.call(c) == true) return;
+                  _openDetails(c, heroID);
+                },
+          onDoubleTap: multiSelectMode
+              ? null
+              : (c, heroID) {
+                  if (widget.onComicDoubleTap?.call(c) == true) return;
+                  _openDetails(c, heroID);
+                },
           badgeBuilder: (c) {
             return ComicSource.find(c.sourceKey)?.name;
           },

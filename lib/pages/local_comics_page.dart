@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
+import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/pages/local_reader.dart';
@@ -22,11 +23,29 @@ import 'package:zip_flutter/zip_flutter.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 class LocalComicsPage extends StatefulWidget {
-  const LocalComicsPage({this.embedded = false, super.key});
+  const LocalComicsPage({
+    this.embedded = false,
+    this.onComicTap,
+    this.onComicDoubleTap,
+    this.selectedComic,
+    super.key,
+  });
 
   /// Hosted in a shell that supplies its own navigation (the desktop
   /// library): the normal-mode back button is not drawn.
   final bool embedded;
+
+  /// Intercepts a tap on a comic tile outside multi-select mode. Return
+  /// `true` to consume it; `false`/`null` falls through to the default open
+  /// (starting the reader). The desktop library uses this to preview instead.
+  final bool Function(Comic comic)? onComicTap;
+
+  /// Double-tap on a comic tile. Consumed the same way as [onComicTap];
+  /// otherwise the default open runs. This is the desktop "open" gesture.
+  final bool Function(Comic comic)? onComicDoubleTap;
+
+  /// The tile drawn with the selection outline (quick-preview target).
+  final Comic? selectedComic;
 
   @override
   State<LocalComicsPage> createState() => _LocalComicsPageState();
@@ -57,6 +76,13 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
         comics = LocalManager().search(keyword);
       });
     }
+  }
+
+  /// The default tap action for a local comic tile: start reading it.
+  void _openComic(Comic c) {
+    // prevent dirty data
+    var comic = LocalManager().find(c.id, ComicType.fromKey(c.sourceKey))!;
+    comic.read();
   }
 
   @override
@@ -371,6 +397,7 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
           SliverGridComics(
             comics: comics,
             selections: selectedComics,
+            selectedComic: widget.selectedComic,
             onLongPressed: (c, heroID) {
               setState(() {
                 multiSelectMode = true;
@@ -389,15 +416,17 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                     multiSelectMode = false;
                   }
                 });
-              } else {
-                // prevent dirty data
-                var comic = LocalManager().find(
-                  c.id,
-                  ComicType.fromKey(c.sourceKey),
-                )!;
-                comic.read();
+                return;
               }
+              if (widget.onComicTap?.call(c) == true) return;
+              _openComic(c);
             },
+            onDoubleTap: multiSelectMode
+                ? null
+                : (c, heroID) {
+                    if (widget.onComicDoubleTap?.call(c) == true) return;
+                    _openComic(c);
+                  },
             menuBuilder: (c) {
               return [
                 MenuEntry(

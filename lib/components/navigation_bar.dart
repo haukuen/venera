@@ -60,6 +60,12 @@ class NaviPane extends StatefulWidget {
   static NaviPaneState of(BuildContext context) {
     return context.findAncestorStateOfType<NaviPaneState>()!;
   }
+
+  /// Like [of], but returns null when the page is hosted in the desktop
+  /// shell ([NaviPane] only exists on the phone/tablet layout).
+  static NaviPaneState? maybeOf(BuildContext context) {
+    return context.findAncestorStateOfType<NaviPaneState>();
+  }
 }
 
 typedef NaviItemTapListener = void Function(int);

@@ -235,25 +235,42 @@ class LibraryState extends State<LibraryPage> {
         key: PageStorageKey('library_fav_$token'),
         embedded: true,
         selectedComic: selected,
-        onComicTap: (comic) {
-          select(comic);
-          return true;
-        },
-        onComicDoubleTap: (comic) {
-          select(comic);
-          return false;
-        },
+        onComicTap: _previewComic,
+        onComicDoubleTap: _previewAndOpenComic,
       );
     }
     return KeyedSubtree(
       key: ValueKey(view),
       child: switch (view) {
-        LibraryView.history => const HistoryPage(embedded: true),
-        LibraryView.local => const LocalComicsPage(embedded: true),
+        LibraryView.history => HistoryPage(
+          embedded: true,
+          selectedComic: selected,
+          onComicTap: _previewComic,
+          onComicDoubleTap: _previewAndOpenComic,
+        ),
+        LibraryView.local => LocalComicsPage(
+          embedded: true,
+          selectedComic: selected,
+          onComicTap: _previewComic,
+          onComicDoubleTap: _previewAndOpenComic,
+        ),
         LibraryView.imageFavorites => const ImageFavoritesPage(embedded: true),
         _ => const SizedBox.shrink(),
       },
     );
+  }
+
+  /// Single click in the grid: show the comic in the right preview pane and
+  /// swallow the tap so nothing opens.
+  bool _previewComic(Comic comic) {
+    select(comic);
+    return true;
+  }
+
+  /// Double click: also preview, then let the page run its default open.
+  bool _previewAndOpenComic(Comic comic) {
+    select(comic);
+    return false;
   }
 }
 

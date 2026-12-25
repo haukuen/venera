@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
@@ -6,11 +9,24 @@ import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/favorites.dart';
+import 'package:venera/foundation/history.dart';
+import 'package:venera/foundation/local.dart';
+import 'package:venera/pages/categories_page.dart';
+import 'package:venera/pages/comic_source_page.dart';
 import 'package:venera/pages/desktop/desktop_shell.dart';
+import 'package:venera/pages/desktop/explore_page.dart';
 import 'package:venera/pages/desktop/library_page.dart';
+import 'package:venera/pages/desktop/sources_page.dart';
+import 'package:venera/pages/explore_page.dart';
 import 'package:venera/pages/favorites/favorites_page.dart';
+import 'package:venera/pages/history_page.dart';
+import 'package:venera/pages/local_comics_page.dart';
 
 import '../support/app_test_harness.dart';
+
+/// A 1x1 transparent PNG, so a History tile's cover resolves to a real image.
+const _kTransparentPng =
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 Comic _comic(String id) =>
     Comic(id, '', 'Title $id', null, null, '', 'test', null, null);
@@ -247,6 +263,194 @@ void main() {
 
       manager.deleteComicWithId('smoke', 'fav-1', const ComicType(0));
       expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+  });
+
+  group('HistoryPage desktop hooks', () {
+    testWidgets('forwards a single tap to onComicTap and does not open', (
+      tester,
+    ) async {
+      // A History tile loads its cover through HistoryImageProvider, which
+      // resolves a local comic for the cover file when the source is local.
+      final dir = Directory.systemTemp.createTempSync('venera_hist_test');
+      // The image cache may still hold the cover file open; a failed cleanup
+      // is harmless in a temp directory.
+      addTearDown(() {
+        try {
+          dir.deleteSync(recursive: true);
+        } on FileSystemException {
+          // Windows keeps the file locked while the decoded image is cached.
+        }
+      });
+      File(
+        '${dir.path}/cover.png',
+      ).writeAsBytesSync(base64Decode(_kTransparentPng));
+
+      final local = LocalComic(
+        id: 'hist-1',
+        title: 'Hist One',
+        subtitle: '',
+        tags: const [],
+        directory: dir.path.replaceAll('\\', '/'),
+        chapters: null,
+        cover: 'cover.png',
+        comicType: ComicType.local,
+        downloadedChapters: const [],
+        createdAt: DateTime(2024, 1, 1),
+      );
+      await LocalManager().add(local);
+      HistoryManager().addHistory(
+        History.fromMap({
+          'type': 0,
+          'time': DateTime.now().millisecondsSinceEpoch,
+          'title': 'Hist One',
+          'subtitle': '',
+          'cover': 'cover.png',
+          'ep': 1,
+          'page': 1,
+          'id': 'hist-1',
+          'readEpisode': <String>[],
+          'max_page': 10,
+          'chapter_group': null,
+        }),
+      );
+
+      Comic? tapped;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: Scaffold(
+            body: HistoryPage(
+              embedded: true,
+              onComicTap: (c) {
+                tapped = c;
+                return true;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final scope = tester.state<NavigatorState>(find.byType(Navigator));
+      expect(find.byType(ComicTile), findsWidgets);
+
+      await tester.tap(find.byType(ComicTile).first);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(tapped, isNotNull);
+      expect(scope.canPop(), isFalse, reason: 'a single tap must not navigate');
+
+      HistoryManager().remove('hist-1', const ComicType(0));
+      LocalManager().deleteComic(local, false);
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+  });
+
+  group('LocalComicsPage desktop hooks', () {
+    testWidgets('forwards a single tap to onComicTap and does not open', (
+      tester,
+    ) async {
+      final local = LocalComic(
+        id: 'local-1',
+        title: 'Local One',
+        subtitle: '',
+        tags: const [],
+        directory: 'local-1',
+        chapters: null,
+        cover: '',
+        comicType: ComicType.local,
+        downloadedChapters: const [],
+        createdAt: DateTime(2024, 1, 1),
+      );
+      await LocalManager().add(local);
+
+      Comic? tapped;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: Scaffold(
+            body: LocalComicsPage(
+              embedded: true,
+              onComicTap: (c) {
+                tapped = c;
+                return true;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      final scope = tester.state<NavigatorState>(find.byType(Navigator));
+      expect(find.byType(ComicTile), findsWidgets);
+
+      await tester.tap(find.byType(ComicTile).first);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(tapped, isNotNull);
+      expect(scope.canPop(), isFalse, reason: 'a single tap must not navigate');
+
+      LocalManager().deleteComic(local, false);
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+  });
+
+  group('Desktop shell tabs', () {
+    testWidgets('comic-source tab hosts the source management page', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: const Scaffold(body: DesktopSourcesPage()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.byType(ComicSourcePage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+
+    testWidgets('explore tab hosts the explore and category pages', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: const Scaffold(body: DesktopExplorePage()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Does not throw: the pages must not require a NaviPane ancestor.
+      expect(tester.takeException(), isNull);
+      expect(find.byType(OptionChip), findsNWidgets(2));
+      expect(find.byType(ExplorePage), findsOneWidget);
+      // Categories is offstage until its chip is picked; IndexedStack keeps
+      // both pages alive.
+      expect(find.byType(CategoriesPage, skipOffstage: false), findsOneWidget);
+      await tester.tap(find.byType(OptionChip).at(1));
+      await tester.pump();
+      expect(find.byType(CategoriesPage), findsOneWidget);
       await _settle(tester);
     });
   });

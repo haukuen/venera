@@ -1030,7 +1030,13 @@ class _SliverGridComics extends StatelessWidget {
           onDoubleTap: onDoubleTap != null
               ? () => onDoubleTap!(comics[index], heroIDs[index])
               : null,
-          selected: identical(comics[index], selectedComic),
+          // Match by identity of the comic, not the object: managers rebuild
+          // their lists (new instances) on every change, which would otherwise
+          // drop the outline while the quick preview still shows this comic.
+          selected:
+              selectedComic != null &&
+              comics[index].id == selectedComic!.id &&
+              comics[index].sourceKey == selectedComic!.sourceKey,
           heroID: heroIDs[index],
         );
         if (selection == null) {
