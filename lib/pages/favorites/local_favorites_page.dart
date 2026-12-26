@@ -814,27 +814,32 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                 );
               }
             },
-            onDoubleTap: (c, heroID) {
-              if (multiSelectMode) return;
-              if (favPage.widget.onComicDoubleTap?.call(c) == true) {
-                return;
-              }
-              if (appdata.settings["onClickFavorite"] == "viewDetail") {
-                App.mainNavigatorKey?.currentContext?.to(
-                  () => ComicPage(
-                    id: c.id,
-                    sourceKey: c.sourceKey,
-                    cover: c.cover,
-                    title: c.title,
-                    heroID: heroID,
-                  ),
-                );
-              } else {
-                App.mainNavigatorKey?.currentContext?.to(
-                  () => ReaderWithLoading(id: c.id, sourceKey: c.sourceKey),
-                );
-              }
-            },
+            // Only register double-tap when a host intercepts single taps
+            // (the desktop library). On mobile a double-tap recognizer
+            // would delay every single tap by the double-tap timeout.
+            onDoubleTap: multiSelectMode || favPage.widget.onComicTap == null
+                ? null
+                : (c, heroID) {
+                    if (favPage.widget.onComicDoubleTap?.call(c) == true) {
+                      return;
+                    }
+                    if (appdata.settings["onClickFavorite"] == "viewDetail") {
+                      App.mainNavigatorKey?.currentContext?.to(
+                        () => ComicPage(
+                          id: c.id,
+                          sourceKey: c.sourceKey,
+                          cover: c.cover,
+                          title: c.title,
+                          heroID: heroID,
+                        ),
+                      );
+                    } else {
+                      App.mainNavigatorKey?.currentContext?.to(
+                        () =>
+                            ReaderWithLoading(id: c.id, sourceKey: c.sourceKey),
+                      );
+                    }
+                  },
             onLongPressed: (c, heroID) {
               setState(() {
                 var item = c as FavoriteItem;

@@ -122,11 +122,10 @@ class DesktopShellState extends State<DesktopShell> {
   int get currentTab => _currentTab;
 
   void setTab(int index) {
-    if (index == _currentTab) {
-      // Re-tapping the active tab pops any pushed page, like the rail does.
-      navigatorKey.currentState?.popUntil((route) => route.isFirst);
-      return;
-    }
+    // The nested navigator is shared by every tab, so a pushed page would
+    // otherwise stay on top of the newly selected tab until popped.
+    navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    if (index == _currentTab) return;
     setState(() => _currentTab = index);
     appdata.implicitData['desktopTab'] = index;
     appdata.writeImplicitData();

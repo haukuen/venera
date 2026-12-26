@@ -144,7 +144,7 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     final author = _authorOf(comic);
     final description = _descriptionOf(comic);
 
-    final button = _buildPrimaryButton(context, comic, history);
+    final button = _buildPrimaryButton(context, comic, history, chapters);
     final chapterTitles = chapters?.titles.toList() ?? const <String>[];
     return SmoothCustomScrollView(
       slivers: [
@@ -375,7 +375,7 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     if (total > 0) {
       // Progress over the whole comic: the chapter we are in plus how far
       // through that chapter we are.
-      final ep = history.ep.clamp(1, total);
+      final ep = _flatEpOf(history, chapters).clamp(1, total);
       final pageFraction = history.maxPage != null && history.maxPage! > 0
           ? (history.page / history.maxPage!).clamp(0.0, 1.0)
           : 0.0;
@@ -386,12 +386,12 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
           Row(
             children: [
               Text(
-                'Chapter @ep'.tlParams({'ep': history.ep}),
+                'Chapter @ep'.tlParams({'ep': ep}),
                 style: context.textTheme.bodySmall,
               ),
               const Spacer(),
               Text(
-                '${history.ep} / $total',
+                '$ep / $total',
                 style: context.textTheme.labelSmall?.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
@@ -459,8 +459,11 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     BuildContext context,
     Comic comic,
     History? history,
+    ComicChapters? chapters,
   ) {
-    final hasProgress = history != null && (history.ep > 1 || history.page > 1);
+    final currentEp = history == null ? null : _flatEpOf(history, chapters);
+    final hasProgress =
+        history != null && ((currentEp ?? history.ep) > 1 || history.page > 1);
     return SizedBox(
       width: double.infinity,
       child: FilledButton.icon(
@@ -468,7 +471,7 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
         icon: Icon(hasProgress ? Icons.menu_book : Icons.play_arrow),
         label: Text(
           hasProgress
-              ? 'Continue Chapter @ep'.tlParams({'ep': history.ep})
+              ? 'Continue Chapter @ep'.tlParams({'ep': currentEp ?? history.ep})
               : 'Start'.tl,
         ),
       ),
@@ -484,7 +487,8 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     History? history,
   ) {
     final colorScheme = context.colorScheme;
-    final isCurrent = history?.ep == flatIndex;
+    final isCurrent =
+        history != null && _flatEpOf(history, chapters) == flatIndex;
     final isRead = _isRead(chapters, history, flatIndex);
     final color = isCurrent
         ? colorScheme.primary
@@ -519,6 +523,21 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
         ),
       ),
     );
+  }
+
+  /// Flat 1-based chapter index of the reading position. Grouped history
+  /// stores the chapter index within its group; the chapter list and the
+  /// reader use a flat index across all groups.
+  int _flatEpOf(History history, ComicChapters? chapters) {
+    final group = history.group;
+    if (group == null || chapters == null || !chapters.isGrouped) {
+      return history.ep;
+    }
+    var offset = 0;
+    for (var i = 0; i < group - 1 && i < chapters.groupCount; i++) {
+      offset += chapters.getGroupByIndex(i).length;
+    }
+    return offset + history.ep;
   }
 
   bool _isRead(ComicChapters chapters, History? history, int flatIndex) {

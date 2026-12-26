@@ -21,6 +21,7 @@ import 'package:venera/pages/explore_page.dart';
 import 'package:venera/pages/favorites/favorites_page.dart';
 import 'package:venera/pages/history_page.dart';
 import 'package:venera/pages/local_comics_page.dart';
+import 'package:venera/utils/data_sync.dart';
 
 import '../support/app_test_harness.dart';
 
@@ -260,8 +261,62 @@ void main() {
 
       expect(tapped, isNotNull);
       expect(scope.canPop(), isFalse, reason: 'a single tap must not navigate');
+      expect(
+        tester
+            .widget<SliverGridComics>(find.byType(SliverGridComics))
+            .onDoubleTap,
+        isNotNull,
+      );
 
       manager.deleteComicWithId('smoke', 'fav-1', const ComicType(0));
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+
+    testWidgets('does not register double-tap outside the desktop library', (
+      tester,
+    ) async {
+      final manager = LocalFavoritesManager();
+      if (!manager.existsFolder('smoke')) {
+        manager.createFolder('smoke');
+      }
+      manager.addComic(
+        'smoke',
+        FavoriteItem(
+          id: 'fav-2',
+          name: 'Fav Two',
+          author: '',
+          coverPath: '',
+          type: const ComicType(0),
+          tags: const [],
+        ),
+      );
+      appdata.implicitData['favoriteFolder'] = {
+        'name': kLocalAllFolderLabel,
+        'isNetwork': false,
+      };
+      tester.view.physicalSize = const Size(1000, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: const Scaffold(body: FavoritesPage()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // A double-tap recognizer would delay every single tap on mobile.
+      expect(
+        tester
+            .widget<SliverGridComics>(find.byType(SliverGridComics))
+            .onDoubleTap,
+        isNull,
+      );
+
+      manager.deleteComicWithId('smoke', 'fav-2', const ComicType(0));
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
@@ -425,6 +480,42 @@ void main() {
       await _settle(tester);
     });
 
+    testWidgets('switching tabs pops a page pushed in the shell', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      // The real instance schedules a delayed WindowFrame lookup that needs
+      // the full App root, which this bare MaterialApp does not provide.
+      DataSync.instance = DataSync.forTesting();
+      addTearDown(() => DataSync.instance = null);
+
+      await tester.pumpWidget(
+        MaterialApp(theme: _theme(), home: const DesktopShell()),
+      );
+      await tester.pump();
+      final shell = tester.state<DesktopShellState>(find.byType(DesktopShell));
+      shell.navigatorKey.currentState!.push(
+        PageRouteBuilder(
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          pageBuilder: (_, __, ___) =>
+              const Scaffold(body: Text('Pushed Page')),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Pushed Page'), findsOneWidget);
+
+      shell.setTab(1);
+      await tester.pump();
+      expect(find.text('Pushed Page'), findsNothing);
+      expect(shell.navigatorKey.currentState!.canPop(), isFalse);
+      expect(find.byType(DesktopExplorePage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+
     testWidgets('explore tab hosts the explore and category pages', (
       tester,
     ) async {
@@ -521,6 +612,106 @@ void main() {
       expect(find.text('Chapter Three'), findsOneWidget);
 
       manager.deleteComicWithId('preview-smoke', 'preview-1', ComicType.local);
+      LocalManager().deleteComic(local, false);
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+
+    testWidgets('maps grouped history progress to the flat chapter list', (
+      tester,
+    ) async {
+      final manager = LocalFavoritesManager();
+      if (!manager.existsFolder('grouped-smoke')) {
+        manager.createFolder('grouped-smoke');
+      }
+      const chapters = ComicChapters.grouped({
+        'Season 1': {
+          'g1c1': 'Chapter One',
+          'g1c2': 'Chapter Two',
+          'g1c3': 'Chapter Three',
+        },
+        'Season 2': {'g2c1': 'Chapter Four', 'g2c2': 'Chapter Five'},
+      });
+      final local = LocalComic(
+        id: 'grouped-1',
+        title: 'Grouped Comic',
+        subtitle: '',
+        tags: const [],
+        directory: 'grouped-1',
+        chapters: chapters,
+        cover: '',
+        comicType: ComicType.local,
+        downloadedChapters: const [],
+        createdAt: DateTime(2024, 1, 1),
+      );
+      await LocalManager().add(local);
+      manager.addComic(
+        'grouped-smoke',
+        FavoriteItem(
+          id: 'grouped-1',
+          name: 'Grouped Comic',
+          author: '',
+          coverPath: '',
+          type: ComicType.local,
+          tags: const [],
+        ),
+      );
+      // Reading Season 2, first chapter: group-relative ep=1, flat ep=4.
+      HistoryManager().addHistory(
+        History.fromMap({
+          'type': 0,
+          'time': DateTime.now().millisecondsSinceEpoch,
+          'title': 'Grouped Comic',
+          'subtitle': '',
+          'cover': '',
+          'ep': 1,
+          'page': 1,
+          'id': 'grouped-1',
+          'readEpisode': <String>['2-1'],
+          'max_page': 10,
+          'chapter_group': 2,
+        }),
+      );
+      appdata.implicitData['favoriteFolder'] = {
+        'name': kLocalAllFolderLabel,
+        'isNetwork': false,
+      };
+
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: const Scaffold(body: LibraryPage()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.tap(find.byType(ComicTile).first);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Continue Chapter 4'), findsOneWidget);
+      expect(find.text('4 / 5'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.widgetWithText(InkWell, 'Chapter Four'),
+          matching: find.byIcon(Icons.play_arrow),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.widgetWithText(InkWell, 'Chapter Five'),
+          matching: find.byIcon(Icons.play_arrow),
+        ),
+        findsNothing,
+      );
+
+      HistoryManager().remove('grouped-1', ComicType.local);
+      manager.deleteComicWithId('grouped-smoke', 'grouped-1', ComicType.local);
       LocalManager().deleteComic(local, false);
       expect(tester.takeException(), isNull);
       await _settle(tester);

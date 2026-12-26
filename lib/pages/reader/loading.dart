@@ -33,7 +33,9 @@ class _ReaderWithLoadingState
       history: data.history,
       initialChapter: widget.initialEp ?? data.history.ep,
       initialPage: widget.initialPage ?? data.history.page,
-      initialChapterGroup: data.history.group,
+      // history.ep is group-relative when history.group is set; an explicit
+      // initialEp is already a flat chapter index, so do not add the offset.
+      initialChapterGroup: widget.initialEp != null ? null : data.history.group,
       author: data.author,
       tags: data.tags,
     );
