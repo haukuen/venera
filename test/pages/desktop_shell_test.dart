@@ -456,7 +456,9 @@ void main() {
   });
 
   group('Library quick preview', () {
-    testWidgets('shows the chapter count and a chapter picker', (tester) async {
+    testWidgets('shows chapter count and inline chapter entries', (
+      tester,
+    ) async {
       final manager = LocalFavoritesManager();
       if (!manager.existsFolder('preview-smoke')) {
         manager.createFolder('preview-smoke');
@@ -511,16 +513,12 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('3 chapters'), findsOneWidget);
-      expect(find.text('Select Chapter'), findsOneWidget);
+      expect(find.text('Start'), findsOneWidget);
       expect(find.text('Not started'), findsOneWidget);
-
-      await tester.tap(find.text('Select Chapter'));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump(const Duration(milliseconds: 100));
+      // Every chapter is listed below the primary button.
+      expect(find.text('Chapter One'), findsOneWidget);
       expect(find.text('Chapter Two'), findsOneWidget);
-
-      await tester.tap(find.byIcon(Icons.arrow_back_sharp).last);
-      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Chapter Three'), findsOneWidget);
 
       manager.deleteComicWithId('preview-smoke', 'preview-1', ComicType.local);
       LocalManager().deleteComic(local, false);

@@ -16,8 +16,6 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
 
   ComicDetails? _details;
 
-  bool _loading = false;
-
   int _requestId = 0;
 
   @override
@@ -51,25 +49,19 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     if (_loadedKey == key) return;
     _loadedKey = key;
     _details = _detailsCache[key];
-    _loading = false;
     final requestId = ++_requestId;
     if (_details != null || comic.sourceKey == 'local') return;
     final loader = ComicSource.find(comic.sourceKey)?.loadComicInfo;
     if (loader == null) return;
-    _loading = true;
     loader(comic.id)
         .then((res) {
           if (!res.error) _detailsCache[key] = res.data;
           if (!mounted || requestId != _requestId) return;
           setState(() {
-            _loading = false;
             if (!res.error) _details = res.data;
           });
         })
-        .catchError((_) {
-          if (!mounted || requestId != _requestId) return;
-          setState(() => _loading = false);
-        });
+        .catchError((_) {});
   }
 
   Comic? _lastRead() {
@@ -152,13 +144,8 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     final author = _authorOf(comic);
     final description = _descriptionOf(comic);
 
-    final button = _buildPrimaryButton(
-      context,
-      comic,
-      history,
-      chapters,
-      isLocal,
-    );
+    final button = _buildPrimaryButton(context, comic, history);
+    final chapterTitles = chapters?.titles.toList() ?? const <String>[];
     return SmoothCustomScrollView(
       slivers: [
         SliverToBoxAdapter(
@@ -219,6 +206,41 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
             child: button,
           ),
         ),
+        if (chapterTitles.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: Row(
+                children: [
+                  Text(
+                    'Chapters'.tl,
+                    style: context.textTheme.labelMedium?.copyWith(
+                      color: context.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${chapterTitles.length}',
+                    style: context.textTheme.labelSmall?.copyWith(
+                      color: context.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SliverList.builder(
+            itemCount: chapterTitles.length,
+            itemBuilder: (context, i) => _buildChapterEntry(
+              context,
+              comic,
+              chapters!,
+              i + 1,
+              chapterTitles[i],
+              history,
+            ),
+          ),
+        ],
         if (tags.isNotEmpty) ...[
           SliverToBoxAdapter(
             child: Padding(
@@ -437,38 +459,8 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     BuildContext context,
     Comic comic,
     History? history,
-    ComicChapters? chapters,
-    bool isLocal,
   ) {
-    if (_loading && chapters == null) {
-      // Wait for the chapter list before deciding between "Start" and
-      // "Select Chapter", so a multi-chapter comic does not jump straight
-      // into chapter 1.
-      return const SizedBox(
-        height: 40,
-        child: Center(
-          child: SizedBox(
-            width: 18,
-            height: 18,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        ),
-      );
-    }
     final hasProgress = history != null && (history.ep > 1 || history.page > 1);
-    final multiChapter = (chapters?.length ?? 0) > 1;
-    if (!hasProgress && multiChapter) {
-      // A multi-chapter comic without progress: let the user pick a chapter
-      // instead of silently jumping into the first one.
-      return SizedBox(
-        width: double.infinity,
-        child: FilledButton.icon(
-          onPressed: () => _showChapterPicker(context, comic, chapters!),
-          icon: const Icon(Icons.list),
-          label: Text('Select Chapter'.tl),
-        ),
-      );
-    }
     return SizedBox(
       width: double.infinity,
       child: FilledButton.icon(
@@ -481,6 +473,70 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
         ),
       ),
     );
+  }
+
+  Widget _buildChapterEntry(
+    BuildContext context,
+    Comic comic,
+    ComicChapters chapters,
+    int flatIndex,
+    String title,
+    History? history,
+  ) {
+    final colorScheme = context.colorScheme;
+    final isCurrent = history?.ep == flatIndex;
+    final isRead = _isRead(chapters, history, flatIndex);
+    final color = isCurrent
+        ? colorScheme.primary
+        : isRead
+        ? colorScheme.outline
+        : colorScheme.onSurface;
+    return InkWell(
+      onTap: () => _openChapter(comic, flatIndex),
+      child: SizedBox(
+        height: 34,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.bodySmall?.copyWith(
+                    color: color,
+                    fontWeight: isCurrent ? FontWeight.w600 : null,
+                  ),
+                ),
+              ),
+              if (isCurrent) ...[
+                const SizedBox(width: 6),
+                Icon(Icons.play_arrow, size: 16, color: colorScheme.primary),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  bool _isRead(ComicChapters chapters, History? history, int flatIndex) {
+    final read = history?.readEpisode;
+    if (read == null || read.isEmpty) return false;
+    if (read.contains(flatIndex.toString())) return true;
+    // Grouped chapters record "groupIndex-chapterIndexInGroup".
+    if (chapters.isGrouped) {
+      var acc = 0;
+      for (var g = 0; g < chapters.groupCount; g++) {
+        final len = chapters.getGroupByIndex(g).length;
+        if (flatIndex <= acc + len) {
+          return read.contains('${g + 1}-${flatIndex - acc}');
+        }
+        acc += len;
+      }
+    }
+    return false;
   }
 
   void _openReader(BuildContext context, Comic comic, {int? chapter}) {
@@ -505,118 +561,14 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     );
   }
 
-  void _showChapterPicker(
-    BuildContext context,
-    Comic comic,
-    ComicChapters chapters,
-  ) {
-    final history = HistoryManager().find(
-      comic.id,
-      ComicType.fromKey(comic.sourceKey),
-    );
-    showPopUpWidget(
-      context,
-      _ChapterPicker(comic: comic, chapters: chapters, history: history),
-      width: 520,
-      maxHeightFactor: 0.8,
-    );
+  void _openChapter(Comic comic, int flatIndex) {
+    _openReader(context, comic, chapter: flatIndex);
   }
 
   void _searchTag(BuildContext context, String tag, ComicSource? source) {
     final keyword = tag.contains(':') ? tag.split(':')[1] : tag;
     App.mainNavigatorKey?.currentContext?.to(
       () => SearchPage(initialText: keyword),
-    );
-  }
-}
-
-/// Popup listing a comic's chapters so one can be picked before reading.
-class _ChapterPicker extends StatelessWidget {
-  const _ChapterPicker({
-    required this.comic,
-    required this.chapters,
-    required this.history,
-  });
-
-  final Comic comic;
-
-  final ComicChapters chapters;
-
-  final History? history;
-
-  @override
-  Widget build(BuildContext context) {
-    final titles = chapters.titles.toList();
-    return PopUpWidgetScaffold(
-      title: 'Chapters'.tl,
-      body: ListView.builder(
-        padding: const EdgeInsets.only(bottom: 16),
-        itemCount: titles.length,
-        itemBuilder: (context, i) {
-          final flatIndex = i + 1;
-          final isCurrent = history?.ep == flatIndex;
-          final isRead = _isRead(flatIndex);
-          return ListTile(
-            dense: true,
-            selected: isCurrent,
-            title: Text(
-              titles[i],
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: isRead && !isCurrent
-                  ? TextStyle(color: context.colorScheme.outline)
-                  : null,
-            ),
-            trailing: isCurrent
-                ? Icon(Icons.play_arrow, color: context.colorScheme.primary)
-                : null,
-            onTap: () {
-              Navigator.of(context, rootNavigator: true).pop();
-              _openChapter(flatIndex);
-            },
-          );
-        },
-      ),
-    );
-  }
-
-  bool _isRead(int flatIndex) {
-    final read = history?.readEpisode;
-    if (read == null || read.isEmpty) return false;
-    if (read.contains(flatIndex.toString())) return true;
-    // Grouped chapters record "groupIndex-chapterIndexInGroup".
-    if (chapters.isGrouped) {
-      var acc = 0;
-      for (var g = 0; g < chapters.groupCount; g++) {
-        final len = chapters.getGroupByIndex(g).length;
-        if (flatIndex <= acc + len) {
-          return read.contains('${g + 1}-${flatIndex - acc}');
-        }
-        acc += len;
-      }
-    }
-    return false;
-  }
-
-  void _openChapter(int flatIndex) {
-    if (comic is LocalComic) {
-      (comic as LocalComic).read(chapter: flatIndex);
-      return;
-    }
-    if (comic.sourceKey == 'local') {
-      final local = LocalManager().find(comic.id, ComicType.local);
-      if (local != null) {
-        local.read(chapter: flatIndex);
-        return;
-      }
-    }
-    App.rootContext.to(
-      () => ReaderWithLoading(
-        id: comic.id,
-        sourceKey: comic.sourceKey,
-        initialEp: flatIndex,
-        initialPage: 1,
-      ),
     );
   }
 }
