@@ -454,4 +454,109 @@ void main() {
       await _settle(tester);
     });
   });
+
+  group('Library quick preview', () {
+    testWidgets('shows the chapter count and a chapter picker', (tester) async {
+      final manager = LocalFavoritesManager();
+      if (!manager.existsFolder('preview-smoke')) {
+        manager.createFolder('preview-smoke');
+      }
+      final local = LocalComic(
+        id: 'preview-1',
+        title: 'Preview Comic',
+        subtitle: '',
+        tags: const [],
+        directory: 'preview-1',
+        chapters: const ComicChapters({
+          'c1': 'Chapter One',
+          'c2': 'Chapter Two',
+          'c3': 'Chapter Three',
+        }),
+        cover: '',
+        comicType: ComicType.local,
+        downloadedChapters: const [],
+        createdAt: DateTime(2024, 1, 1),
+      );
+      await LocalManager().add(local);
+      manager.addComic(
+        'preview-smoke',
+        FavoriteItem(
+          id: 'preview-1',
+          name: 'Preview Comic',
+          author: '',
+          coverPath: '',
+          type: ComicType.local,
+          tags: const [],
+        ),
+      );
+      appdata.implicitData['favoriteFolder'] = {
+        'name': kLocalAllFolderLabel,
+        'isNetwork': false,
+      };
+
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: const Scaffold(body: LibraryPage()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      await tester.tap(find.byType(ComicTile).first);
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('3 chapters'), findsOneWidget);
+      expect(find.text('Select Chapter'), findsOneWidget);
+      expect(find.text('Not started'), findsOneWidget);
+
+      await tester.tap(find.text('Select Chapter'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Chapter Two'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.arrow_back_sharp).last);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      manager.deleteComicWithId('preview-smoke', 'preview-1', ComicType.local);
+      LocalManager().deleteComic(local, false);
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+
+    testWidgets('shows the WebDAV archive entry only when configured', (
+      tester,
+    ) async {
+      appdata.settings['backupWebdav'] = [];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: const Scaffold(body: LibraryPage()),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Comic Archive'), findsNothing);
+
+      appdata.settings['backupWebdav'] = [
+        'https://example.com/dav',
+        'user',
+        'pass',
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: const Scaffold(body: LibraryPage()),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Comic Archive'), findsOneWidget);
+
+      appdata.settings['backupWebdav'] = [];
+      await _settle(tester);
+    });
+  });
 }

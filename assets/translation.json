@@ -564,7 +564,9 @@
     "Continue Chapter @ep": "继续第 @ep 章",
     "Select a comic to preview": "选择一本漫画以预览",
     "Syncing": "同步中",
-    "Synced": "已同步"
+    "Synced": "已同步",
+    "@c chapters": "共 @c 章",
+    "Select Chapter": "选择章节"
   },
   "zh_TW": {
     "Home": "首頁",
@@ -1131,6 +1133,8 @@
     "Continue Chapter @ep": "繼續第 @ep 章",
     "Select a comic to preview": "選擇一本漫畫以預覽",
     "Syncing": "同步中",
-    "Synced": "已同步"
+    "Synced": "已同步",
+    "@c chapters": "共 @c 章",
+    "Select Chapter": "選擇章節"
   }
 }

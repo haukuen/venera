@@ -65,6 +65,13 @@ class _LibrarySideBarState extends State<_LibrarySideBar> {
           selected: state.view == LibraryView.local,
           onTap: () => state.showView(LibraryView.local),
         ),
+        if (BackupConfig.fromSettings().isValid)
+          _ViewEntry(
+            icon: Icons.archive_outlined,
+            label: 'Comic Archive'.tl,
+            selected: false,
+            onTap: () => context.to(() => const ComicArchivePage()),
+          ),
         if (state.imageFavoritesCount > 0)
           _ViewEntry(
             icon: Icons.image_outlined,
