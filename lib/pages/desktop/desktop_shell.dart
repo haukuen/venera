@@ -275,7 +275,7 @@ class DesktopShellState extends State<DesktopShell> {
   void openSettings() {
     showPopUpWidget(
       App.rootContext,
-      const SettingsPage(initialPage: 3),
+      const SettingsPage(),
       width: 960,
       maxHeightFactor: 0.85,
     );
@@ -459,22 +459,30 @@ class DesktopShellState extends State<DesktopShell> {
   }
 
   Widget _buildTabs(BuildContext context, List<_DesktopTab> tabs) {
+    final colorScheme = context.colorScheme;
     return Align(
       alignment: Alignment.centerLeft,
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            for (var i = 0; i < tabs.length; i++)
-              _PillTab(
-                label: tabs[i].label.tl,
-                shortcut: 'Ctrl+${i + 1}',
-                selected: i == _currentTab,
-                badge: i == 3 && _sourceUpdates > 0 ? _sourceUpdates : null,
-                onTap: () => setTab(i),
-              ),
-          ],
+        child: Container(
+          padding: const EdgeInsets.all(AppSpace.xs),
+          decoration: BoxDecoration(
+            color: colorScheme.surfaceContainer,
+            borderRadius: BorderRadius.circular(AppRadius.full),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (var i = 0; i < tabs.length; i++)
+                _PillTab(
+                  label: tabs[i].label.tl,
+                  shortcut: 'Ctrl+${i + 1}',
+                  selected: i == _currentTab,
+                  badge: i == 3 && _sourceUpdates > 0 ? _sourceUpdates : null,
+                  onTap: () => setTab(i),
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -491,9 +499,9 @@ class DesktopShellState extends State<DesktopShell> {
       message: tooltip,
       child: Material(
         color: colorScheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(AppRadius.control),
         child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.control),
           onTap: onTap,
           child: SizedBox(
             width: 36,
@@ -540,8 +548,9 @@ class DesktopShellState extends State<DesktopShell> {
             suffixIcon: ListenableBuilder(
               listenable: searchController,
               builder: (context, _) {
-                if (searchController.text.isEmpty)
+                if (searchController.text.isEmpty) {
                   return const SizedBox.shrink();
+                }
                 return Tooltip(
                   message: 'Clear'.tl,
                   child: IconButton(
@@ -611,43 +620,64 @@ class _PillTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
+    final pillRadius = BorderRadius.circular(AppRadius.full);
     return Semantics(
       button: true,
       selected: selected,
       child: Tooltip(
         message: shortcut == null ? label : '$label ($shortcut)',
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 2),
-          child: Material(
-            color: selected
-                ? colorScheme.secondaryContainer
-                : Colors.transparent,
-            borderRadius: BorderRadius.circular(AppRadius.full),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.full),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 7,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      label,
-                      style: context.textTheme.labelLarge?.copyWith(
-                        color: selected
-                            ? colorScheme.onSecondaryContainer
-                            : null,
-                        fontWeight: selected ? FontWeight.w600 : null,
+          padding: const EdgeInsets.symmetric(horizontal: 1),
+          child: AnimatedContainer(
+            duration: AppMotion.stateChange,
+            curve: Curves.easeOut,
+            decoration: BoxDecoration(
+              color: selected
+                  ? colorScheme.surfaceContainerLowest
+                  : Colors.transparent,
+              borderRadius: pillRadius,
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.08),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
                       ),
-                    ),
-                    if (badge != null) ...[
-                      const SizedBox(width: 6),
-                      _Badge(count: badge!),
+                    ]
+                  : null,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                borderRadius: pillRadius,
+                hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
+                focusColor: colorScheme.primary.withValues(alpha: 0.12),
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        label,
+                        style: context.textTheme.labelLarge?.copyWith(
+                          color: selected
+                              ? colorScheme.onSurface
+                              : colorScheme.onSurfaceVariant,
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
+                      if (badge != null) ...[
+                        const SizedBox(width: 6),
+                        _Badge(count: badge!),
+                      ],
                     ],
-                  ],
+                  ),
                 ),
               ),
             ),

@@ -184,10 +184,12 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
                 ),
               )
             : null,
-        title: GestureDetector(
-          onTap: showFoldersButton ? showFolders : null,
-          child: Text(widget.data.title),
-        ),
+        title: widget.embedded
+            ? const SizedBox.shrink()
+            : GestureDetector(
+                onTap: showFoldersButton ? showFolders : null,
+                child: Text(widget.data.title),
+              ),
         actions: [
           Tooltip(
             message: "Refresh".tl,

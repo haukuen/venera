@@ -206,10 +206,11 @@ class _SectionTitle extends StatelessWidget {
       child: Row(
         children: [
           Text(
-            text.toUpperCase(),
-            style: context.textTheme.labelSmall?.copyWith(
+            text,
+            style: context.textTheme.labelMedium?.copyWith(
               color: context.colorScheme.onSurfaceVariant,
-              letterSpacing: 0.8,
+              fontWeight: FontWeight.w600,
+              letterSpacing: 0.2,
             ),
           ),
           const SizedBox(width: 6),
@@ -255,70 +256,87 @@ class _ViewEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-      child: Material(
-        color: selected ? colorScheme.secondaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: onTap,
-          child: SizedBox(
-            height: 36,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              child: Row(
-                children: [
-                  Icon(
-                    icon,
-                    size: 18,
-                    color: selected
-                        ? colorScheme.onSecondaryContainer
-                        : colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.textTheme.bodyMedium?.copyWith(
-                        fontWeight: selected ? FontWeight.w600 : null,
+    final rowRadius = BorderRadius.circular(AppRadius.md);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: count == null ? label : '$label, $count',
+      child: Tooltip(
+        message: label,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
+          child: Material(
+            color: selected
+                ? colorScheme.primary.withValues(alpha: 0.10)
+                : Colors.transparent,
+            borderRadius: rowRadius,
+            child: InkWell(
+              borderRadius: rowRadius,
+              hoverColor: colorScheme.surfaceContainerHigh,
+              onTap: onTap,
+              child: SizedBox(
+                height: 36,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Row(
+                    children: [
+                      Icon(
+                        icon,
+                        size: 18,
                         color: selected
-                            ? colorScheme.onSecondaryContainer
-                            : null,
-                      ),
-                    ),
-                  ),
-                  if (badge != null) ...[
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 1,
-                      ),
-                      decoration: BoxDecoration(
-                        color: colorScheme.error,
-                        borderRadius: BorderRadius.circular(AppRadius.full),
-                      ),
-                      child: Text(
-                        badge.toString(),
-                        style: context.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onError,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                  ],
-                  if (count != null)
-                    Text(
-                      count.toString(),
-                      style: context.textTheme.labelMedium?.copyWith(
-                        color: selected
-                            ? colorScheme.onSecondaryContainer
+                            ? colorScheme.primary
                             : colorScheme.onSurfaceVariant,
                       ),
-                    ),
-                ],
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: ExcludeSemantics(
+                          child: Text(
+                            label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.bodyMedium?.copyWith(
+                              fontWeight: selected ? FontWeight.w600 : null,
+                              color: selected ? colorScheme.primary : null,
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (badge != null) ...[
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 1,
+                          ),
+                          decoration: BoxDecoration(
+                            color: colorScheme.error,
+                            borderRadius: BorderRadius.circular(AppRadius.full),
+                          ),
+                          child: Text(
+                            badge.toString(),
+                            style: context.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onError,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                      ],
+                      if (count != null)
+                        ExcludeSemantics(
+                          child: Text(
+                            count.toString(),
+                            style: context.textTheme.labelMedium?.copyWith(
+                              color: selected
+                                  ? colorScheme.primary
+                                  : colorScheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),

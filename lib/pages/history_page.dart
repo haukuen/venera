@@ -478,6 +478,8 @@ class _HistoryPageState extends State<HistoryPage> {
                         },
                       ),
                     )
+                  : widget.embedded
+                  ? const SizedBox.shrink()
                   : Text('History'.tl),
               actions: multiSelectMode
                   ? selectActions

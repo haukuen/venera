@@ -259,6 +259,23 @@ class ComicTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final content = _buildContent(context);
+    if (onDoubleTap == null) return content;
+    return Focus(
+      canRequestFocus: false,
+      onKeyEvent: (node, event) {
+        if (event is KeyDownEvent &&
+            event.logicalKey == LogicalKeyboardKey.enter) {
+          onDoubleTap!();
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: content,
+    );
+  }
+
+  Widget _buildContent(BuildContext context) {
     var type = appdata.settings['comicDisplayMode'];
 
     Widget child = type == 'detailed'
@@ -439,7 +456,7 @@ class ComicTile extends StatelessWidget {
         Widget image = Container(
           decoration: BoxDecoration(
             color: context.colorScheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(AppRadius.md),
+            borderRadius: BorderRadius.circular(AppRadius.card),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.toOpacity(0.2),
@@ -457,14 +474,14 @@ class ComicTile extends StatelessWidget {
         }
 
         return _TapScaleBuilder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: _onTap,
           onDoubleTap: onDoubleTap,
           onLongPress: enableLongPressed ? () => _onLongPressed(context) : null,
           onSecondaryTapDown: (detail) => onSecondaryTap(detail, context),
           child: _buildSelectionFrame(
             context,
-            AppRadius.md,
+            AppRadius.card,
             Column(
               children: [
                 Expanded(
@@ -545,8 +562,10 @@ class ComicTile extends StatelessWidget {
                   child: Text(
                     comic.title.replaceAll('\n', ''),
                     maxLines: 1,
-                    overflow: TextOverflow.clip,
-                    style: const TextStyle(fontWeight: FontWeight.w500),
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
               ],
@@ -1053,10 +1072,27 @@ class _SliverGridComics extends StatelessWidget {
         var isSelected = selection == null
             ? false
             : selection![comics[index]] ?? false;
+        final pageMenu =
+            menuBuilder?.call(comics[index]) ?? const <MenuEntry>[];
         var comic = ComicTile(
           comic: comics[index],
           badge: badge,
-          menuOptions: menuBuilder?.call(comics[index]),
+          menuOptions: [
+            if (onDoubleTap != null) ...[
+              if (onTap != null)
+                MenuEntry(
+                  icon: Icons.visibility_outlined,
+                  text: 'Preview'.tl,
+                  onClick: () => onTap!(comics[index], heroIDs[index]),
+                ),
+              MenuEntry(
+                icon: Icons.open_in_new,
+                text: 'Open'.tl,
+                onClick: () => onDoubleTap!(comics[index], heroIDs[index]),
+              ),
+            ],
+            ...pageMenu,
+          ],
           onTap: onTap != null
               ? () => onTap!(comics[index], heroIDs[index])
               : null,

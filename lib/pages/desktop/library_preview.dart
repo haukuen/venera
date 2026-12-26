@@ -1,18 +1,23 @@
 part of 'library_page.dart';
 
 class _LibraryPreview extends StatefulWidget {
-  const _LibraryPreview({this.selected});
+  const _LibraryPreview({this.selected, this.onCollapse});
 
   /// The comic to preview; null falls back to the last read.
   final Comic? selected;
+
+  /// Hides the preview pane (shown as a button in the preview header).
+  final VoidCallback? onCollapse;
 
   @override
   State<_LibraryPreview> createState() => _LibraryPreviewState();
 }
 
 class _LibraryPreviewState extends State<_LibraryPreview> {
-  /// Details loaded per comic for the session, so re-selecting does not
-  /// refetch. Keyed by sourceKey/id.
+  /// Details loaded per comic for the session, LRU-bounded so long browsing
+  /// sessions do not grow memory without limit. Keyed by sourceKey/id.
+  static const _kDetailsCacheLimit = 50;
+
   static final _detailsCache = <String, ComicDetails>{};
 
   /// Progress and downloaded state change while reading or downloading;
@@ -23,32 +28,113 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     LocalManager(),
   ]);
 
+  final _scrollController = ScrollController();
+
   String? _loadedKey;
 
   ComicDetails? _details;
 
+  bool _loadingDetails = false;
+
+  String? _detailsError;
+
   int _requestId = 0;
 
   @override
+  void didUpdateWidget(covariant _LibraryPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldComic = oldWidget.selected ?? _lastRead();
+    final newComic = widget.selected ?? _lastRead();
+    final oldKey = oldComic == null ? null : _keyOf(oldComic);
+    final newKey = newComic == null ? null : _keyOf(newComic);
+    if (oldKey != newKey) _scrollToTop();
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _scrollToTop() {
+    if (_scrollController.hasClients) {
+      _scrollController.jumpTo(0);
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _scrollController.hasClients) {
+          _scrollController.jumpTo(0);
+        }
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final isFallback = widget.selected == null;
     final comic = widget.selected ?? _lastRead();
     if (comic == null) {
       return Material(
         color: context.colorScheme.surfaceContainer,
-        child: _buildEmpty(context),
+        child: _withCollapseButton(_buildEmpty(context)),
       );
     }
     _ensureDetails(comic);
     return Material(
       color: context.colorScheme.surfaceContainer,
-      child: ListenableBuilder(
-        listenable: _progressListenable,
-        builder: (context, _) => _buildPreview(context, comic),
+      child: _withCollapseButton(
+        ListenableBuilder(
+          listenable: _progressListenable,
+          builder: (context, _) =>
+              _buildPreview(context, comic, isFallback: isFallback),
+        ),
       ),
     );
   }
 
+  Widget _withCollapseButton(Widget child) {
+    if (widget.onCollapse == null) return child;
+    return Stack(
+      children: [
+        Positioned.fill(child: child),
+        Positioned(
+          top: 6,
+          right: 6,
+          child: Material(
+            color: Colors.transparent,
+            child: Tooltip(
+              message: 'Hide preview'.tl,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 28,
+                  height: 28,
+                ),
+                iconSize: 18,
+                icon: const Icon(Icons.keyboard_arrow_right),
+                onPressed: widget.onCollapse,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   String _keyOf(Comic comic) => '${comic.sourceKey}/${comic.id}';
+
+  ComicDetails? _cachedDetails(String key) {
+    final cached = _detailsCache.remove(key);
+    if (cached != null) _detailsCache[key] = cached;
+    return cached;
+  }
+
+  void _cacheDetails(String key, ComicDetails details) {
+    _detailsCache.remove(key);
+    _detailsCache[key] = details;
+    while (_detailsCache.length > _kDetailsCacheLimit) {
+      _detailsCache.remove(_detailsCache.keys.first);
+    }
+  }
 
   /// Fetches the comic's details (chapters, description, author) for network
   /// comics. A local or downloaded comic already has its chapters locally.
@@ -56,20 +142,42 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     final key = _keyOf(comic);
     if (_loadedKey == key) return;
     _loadedKey = key;
-    _details = _detailsCache[key];
+    _details = _cachedDetails(key);
+    _detailsError = null;
+    _loadingDetails = false;
     final requestId = ++_requestId;
     if (_details != null || comic.sourceKey == 'local') return;
     final loader = ComicSource.find(comic.sourceKey)?.loadComicInfo;
     if (loader == null) return;
+    _loadingDetails = true;
     loader(comic.id)
         .then((res) {
-          if (!res.error) _detailsCache[key] = res.data;
           if (!mounted || requestId != _requestId) return;
           setState(() {
-            if (!res.error) _details = res.data;
+            _loadingDetails = false;
+            if (res.error) {
+              _detailsError = res.errorMessage ?? 'Error'.tl;
+            } else {
+              _cacheDetails(key, res.data);
+              _details = res.data;
+            }
           });
         })
-        .catchError((_) {});
+        .catchError((Object error) {
+          if (!mounted || requestId != _requestId) return;
+          setState(() {
+            _loadingDetails = false;
+            _detailsError = error.toString();
+          });
+        });
+  }
+
+  void _retryDetails() {
+    _loadedKey = null;
+    _details = null;
+    _detailsError = null;
+    _loadingDetails = false;
+    setState(() {});
   }
 
   Comic? _lastRead() {
@@ -135,13 +243,25 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
                 color: context.colorScheme.onSurfaceVariant,
               ),
             ),
+            const SizedBox(height: 6),
+            Text(
+              'Click to preview · Double-click to open'.tl,
+              textAlign: TextAlign.center,
+              style: context.textTheme.labelSmall?.copyWith(
+                color: context.colorScheme.onSurfaceVariant,
+              ),
+            ),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildPreview(BuildContext context, Comic comic) {
+  Widget _buildPreview(
+    BuildContext context,
+    Comic comic, {
+    required bool isFallback,
+  }) {
     final type = ComicType.fromKey(comic.sourceKey);
     final history = HistoryManager().find(comic.id, type);
     final isLocal = comic is LocalComic || comic.sourceKey == 'local';
@@ -151,14 +271,21 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     final tags = _tagsOf(comic);
     final author = _authorOf(comic);
     final description = _descriptionOf(comic);
+    final colorScheme = context.colorScheme;
 
     final button = _buildPrimaryButton(context, comic, history, chapters);
     final chapterTitles = chapters?.titles.toList() ?? const <String>[];
     return SmoothCustomScrollView(
+      controller: _scrollController,
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 20, 20, 12),
+            padding: EdgeInsets.fromLTRB(
+              20,
+              20,
+              widget.onCollapse != null ? 40 : 20,
+              12,
+            ),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -168,6 +295,16 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (isFallback) ...[
+                        Text(
+                          'Recently read'.tl,
+                          style: context.textTheme.labelSmall?.copyWith(
+                            color: colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                      ],
                       Text(
                         comic.title,
                         maxLines: 2,
@@ -214,6 +351,36 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
             child: button,
           ),
         ),
+        if (_loadingDetails)
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: LinearProgressIndicator(minHeight: 2),
+            ),
+          ),
+        if (_detailsError != null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 4, 20, 8),
+              child: Row(
+                children: [
+                  Icon(Icons.error_outline, size: 16, color: colorScheme.error),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      _detailsError!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  TextButton(onPressed: _retryDetails, child: Text('Retry'.tl)),
+                ],
+              ),
+            ),
+          ),
         if (tags.isNotEmpty) ...[
           SliverToBoxAdapter(
             child: Padding(
@@ -309,11 +476,18 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     final image = findComicImageProvider(comic);
     return Container(
       width: 96,
-      height: 132,
+      height: 128,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: context.colorScheme.secondaryContainer,
-        borderRadius: BorderRadius.circular(AppRadius.md),
+        borderRadius: BorderRadius.circular(AppRadius.control),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.16),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
       ),
       child: image == null
           ? const SizedBox.shrink()
@@ -501,16 +675,26 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     final color = isCurrent
         ? colorScheme.primary
         : isRead
-        ? colorScheme.outline
+        ? colorScheme.onSurfaceVariant
         : colorScheme.onSurface;
     return InkWell(
       onTap: () => _openChapter(comic, flatIndex),
+      hoverColor: colorScheme.surfaceContainerHigh,
       child: SizedBox(
-        height: 34,
+        height: 40,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
+          padding: const EdgeInsets.symmetric(horizontal: 16),
           child: Row(
             children: [
+              Container(
+                width: 3,
+                height: 16,
+                decoration: BoxDecoration(
+                  color: isCurrent ? colorScheme.primary : Colors.transparent,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   title,
@@ -525,6 +709,9 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
               if (isCurrent) ...[
                 const SizedBox(width: 6),
                 Icon(Icons.play_arrow, size: 16, color: colorScheme.primary),
+              ] else if (isRead) ...[
+                const SizedBox(width: 6),
+                Icon(Icons.check, size: 14, color: colorScheme.outline),
               ],
             ],
           ),

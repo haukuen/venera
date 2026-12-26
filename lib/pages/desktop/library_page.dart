@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/app_theme.dart';
@@ -59,8 +60,6 @@ class LibraryState extends State<LibraryPage> {
 
   static const _kPreviewWidth = 320.0;
 
-  static const _kMinGridWidth = 480.0;
-
   LibraryView view = LibraryView.allFavorites;
 
   /// Folder name for [LibraryView.localFolder] / [LibraryView.networkFolder].
@@ -76,6 +75,17 @@ class LibraryState extends State<LibraryPage> {
   bool _folderTreeExpanded = false;
 
   String _folderFilter = '';
+
+  bool _previewCollapsed =
+      appdata.implicitData['libraryPreviewCollapsed'] == true;
+
+  bool get previewCollapsed => _previewCollapsed;
+
+  void togglePreview() {
+    setState(() => _previewCollapsed = !_previewCollapsed);
+    appdata.implicitData['libraryPreviewCollapsed'] = _previewCollapsed;
+    appdata.writeImplicitData();
+  }
 
   @override
   void initState() {
@@ -220,50 +230,91 @@ class LibraryState extends State<LibraryPage> {
   Widget build(BuildContext context) {
     return LibraryScope(
       state: this,
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          // Keep the grid usable before showing the preview pane.
-          final showPreview =
-              width >= changePointThreePane - _kSideBarWidth &&
-              width - _kSideBarWidth - _kPreviewWidth >= _kMinGridWidth;
-          return Row(
-            children: [
-              SizedBox(
-                width: _kSideBarWidth,
-                child: Material(
-                  color: context.colorScheme.surfaceContainer,
-                  child: _LibrarySideBar(),
+      child: Focus(
+        canRequestFocus: false,
+        onKeyEvent: (node, event) {
+          if (event is KeyDownEvent &&
+              event.logicalKey == LogicalKeyboardKey.escape &&
+              _selected.value != null) {
+            _selected.value = null;
+            return KeyEventResult.handled;
+          }
+          return KeyEventResult.ignored;
+        },
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth;
+            // Below the three-pane breakpoint the preview is hidden; inside it
+            // the user can still collapse it via the preview's hide button.
+            final canShowPreview = width >= changePointThreePane;
+            final showPreview = canShowPreview && !_previewCollapsed;
+            return Row(
+              children: [
+                SizedBox(
+                  width: _kSideBarWidth,
+                  child: Material(
+                    color: context.colorScheme.surfaceContainer,
+                    child: _LibrarySideBar(),
+                  ),
                 ),
-              ),
-              VerticalDivider(
-                width: 1,
-                color: context.colorScheme.outlineVariant,
-              ),
-              Expanded(
-                child: ValueListenableBuilder<Comic?>(
-                  valueListenable: _selected,
-                  builder: (context, selected, _) =>
-                      _buildMiddle(context, selected),
-                ),
-              ),
-              if (showPreview) ...[
                 VerticalDivider(
                   width: 1,
                   color: context.colorScheme.outlineVariant,
                 ),
-                SizedBox(
-                  width: _kPreviewWidth,
-                  child: ValueListenableBuilder<Comic?>(
-                    valueListenable: _selected,
-                    builder: (context, selected, _) =>
-                        _LibraryPreview(selected: selected),
+                Expanded(
+                  child: Column(
+                    children: [
+                      _LibraryHeader(state: this),
+                      Expanded(
+                        child: ValueListenableBuilder<Comic?>(
+                          valueListenable: _selected,
+                          builder: (context, selected, _) =>
+                              _buildMiddle(context, selected),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                if (showPreview) ...[
+                  VerticalDivider(
+                    width: 1,
+                    color: context.colorScheme.outlineVariant,
+                  ),
+                  SizedBox(
+                    width: _kPreviewWidth,
+                    child: ValueListenableBuilder<Comic?>(
+                      valueListenable: _selected,
+                      builder: (context, selected, _) => _LibraryPreview(
+                        selected: selected,
+                        onCollapse: togglePreview,
+                      ),
+                    ),
+                  ),
+                ] else if (canShowPreview) ...[
+                  VerticalDivider(
+                    width: 1,
+                    color: context.colorScheme.outlineVariant,
+                  ),
+                  Material(
+                    color: context.colorScheme.surfaceContainer,
+                    child: SizedBox(
+                      width: 44,
+                      child: Center(
+                        child: Tooltip(
+                          message: 'Show preview'.tl,
+                          child: IconButton(
+                            icon: const Icon(Icons.article_outlined, size: 18),
+                            onPressed: togglePreview,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
-            ],
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -317,6 +368,85 @@ class LibraryState extends State<LibraryPage> {
   bool _previewAndOpenComic(Comic comic) {
     select(comic);
     return false;
+  }
+}
+
+/// The desktop page header above the embedded list: a large title and a
+/// count, replacing the mobile-sized AppBar title inside each embedded page.
+class _LibraryHeader extends StatelessWidget {
+  const _LibraryHeader({required this.state});
+
+  final LibraryState state;
+
+  String get _title => switch (state.view) {
+    LibraryView.allFavorites => 'All Favorites'.tl,
+    LibraryView.localFolder || LibraryView.networkFolder =>
+      state.view == LibraryView.networkFolder
+          ? (getFavoriteDataOrNull(state.folder ?? '')?.title ??
+                state.folder ??
+                '')
+          : state.folder ?? '',
+    LibraryView.history => 'History'.tl,
+    LibraryView.local => 'Local'.tl,
+    LibraryView.imageFavorites => 'Image Favorites'.tl,
+    LibraryView.readLater => 'Read Later'.tl,
+    LibraryView.updates => 'Updates'.tl,
+  };
+
+  int? get _count => switch (state.view) {
+    LibraryView.allFavorites => state.allFavoritesCount,
+    LibraryView.localFolder =>
+      state.folder == null
+          ? null
+          : LocalFavoritesManager().folderComics(state.folder!),
+    LibraryView.history => state.historyCount,
+    LibraryView.local => state.localCount,
+    LibraryView.imageFavorites => state.imageFavoritesCount,
+    LibraryView.readLater => state.readLaterCount,
+    _ => null,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final count = _count;
+    return Material(
+      color: colorScheme.surface,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.xl,
+          AppSpace.md,
+          AppSpace.xl,
+          AppSpace.sm,
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.baseline,
+          textBaseline: TextBaseline.alphabetic,
+          children: [
+            Expanded(
+              child: Text(
+                _title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            if (count != null) ...[
+              const SizedBox(width: AppSpace.sm),
+              Text(
+                '@c items'.tlParams({'c': count}),
+                style: context.textTheme.labelMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 }
 

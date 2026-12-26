@@ -339,14 +339,14 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                     )
                   : const SizedBox(),
             ),
-            title: GestureDetector(
-              onTap:
-                  !favPage.widget.embedded &&
-                      context.width < _kTwoPanelChangeWidth
-                  ? favPage.showFolderSelector
-                  : null,
-              child: Text(title),
-            ),
+            title: favPage.widget.embedded
+                ? const SizedBox.shrink()
+                : GestureDetector(
+                    onTap: context.width < _kTwoPanelChangeWidth
+                        ? favPage.showFolderSelector
+                        : null,
+                    child: Text(title),
+                  ),
             actions: [
               if (networkSource != null && !isAllFolder)
                 Tooltip(

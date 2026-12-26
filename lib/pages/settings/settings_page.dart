@@ -158,10 +158,19 @@ class _SettingsPageState extends State<SettingsPage> {
               children: [
                 const SizedBox(width: 8),
                 Tooltip(
-                  message: "Back",
+                  message: "Back".tl,
                   child: IconButton(
                     icon: const Icon(Icons.arrow_back),
-                    onPressed: context.pop,
+                    // The modal hosts this page in its own nested Navigator,
+                    // where popping the root route does nothing; fall back to
+                    // the app-level pop to close the modal.
+                    onPressed: () {
+                      if (context.canPop()) {
+                        context.pop();
+                      } else {
+                        App.pop();
+                      }
+                    },
                   ),
                 ),
                 const SizedBox(width: 24),

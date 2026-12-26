@@ -352,6 +352,8 @@ class _LocalComicsPageState extends State<LocalComicsPage> {
                     ),
               title: multiSelectMode
                   ? Text(selectedComics.length.toString())
+                  : widget.embedded
+                  ? const SizedBox.shrink()
                   : Text("Local".tl),
               actions: multiSelectMode ? selectActions : normalActions,
             )

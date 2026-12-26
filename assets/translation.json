@@ -567,6 +567,11 @@
     "Synced": "已同步",
     "Not synced": "尚未同步",
     "Sync failed": "同步失败",
+    "Recently read": "最近阅读",
+    "Click to preview · Double-click to open": "单击预览 · 双击打开",
+    "Show preview": "显示预览",
+    "Hide preview": "隐藏预览",
+    "@c items": "@c 项",
     "@c chapters": "共 @c 章",
     "Select Chapter": "选择章节"
   },
@@ -1138,6 +1143,11 @@
     "Synced": "已同步",
     "Not synced": "尚未同步",
     "Sync failed": "同步失敗",
+    "Recently read": "最近閱讀",
+    "Click to preview · Double-click to open": "單擊預覽 · 雙擊打開",
+    "Show preview": "顯示預覽",
+    "Hide preview": "隱藏預覽",
+    "@c items": "@c 項",
     "@c chapters": "共 @c 章",
     "Select Chapter": "選擇章節"
   }

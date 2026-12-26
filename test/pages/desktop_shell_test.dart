@@ -111,11 +111,16 @@ void main() {
 
       expect(find.byType(LibraryPage), findsOneWidget);
       // Quick views are always present; they are entries, not content.
-      expect(find.text('All Favorites'), findsOneWidget);
+      expect(find.text('All Favorites'), findsWidgets);
       expect(find.text('History'), findsOneWidget);
       expect(find.text('Local'), findsOneWidget);
-      // Nothing selected yet: the preview pane explains itself.
+      // Nothing selected yet: the preview pane explains itself and the
+      // single-click / double-click gesture.
       expect(find.text('Select a comic to preview'), findsOneWidget);
+      expect(
+        find.text('Click to preview · Double-click to open'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
@@ -125,8 +130,27 @@ void main() {
     ) async {
       await pumpLibrary(tester, const Size(900, 700));
 
-      expect(find.text('All Favorites'), findsOneWidget);
+      expect(find.text('All Favorites'), findsWidgets);
       expect(find.text('Select a comic to preview'), findsNothing);
+      expect(find.byTooltip('Show preview'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+
+    testWidgets('preview pane can be collapsed and restored', (tester) async {
+      appdata.implicitData.remove('libraryPreviewCollapsed');
+      addTearDown(() => appdata.implicitData.remove('libraryPreviewCollapsed'));
+      await pumpLibrary(tester, const Size(1400, 900));
+
+      expect(find.text('Select a comic to preview'), findsOneWidget);
+      await tester.tap(find.byTooltip('Hide preview'));
+      await tester.pump();
+      expect(find.text('Select a comic to preview'), findsNothing);
+      expect(find.byTooltip('Show preview'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Show preview'));
+      await tester.pump();
+      expect(find.text('Select a comic to preview'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
@@ -757,7 +781,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       expect(find.text('Unselected'), findsNothing);
-      expect(find.text('All Favorites'), findsOneWidget);
+      expect(find.text('All Favorites'), findsWidgets);
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
