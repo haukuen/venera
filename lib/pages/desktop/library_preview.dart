@@ -214,41 +214,6 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
             child: button,
           ),
         ),
-        if (chapterTitles.isNotEmpty) ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
-              child: Row(
-                children: [
-                  Text(
-                    'Chapters'.tl,
-                    style: context.textTheme.labelMedium?.copyWith(
-                      color: context.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    '${chapterTitles.length}',
-                    style: context.textTheme.labelSmall?.copyWith(
-                      color: context.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          SliverList.builder(
-            itemCount: chapterTitles.length,
-            itemBuilder: (context, i) => _buildChapterEntry(
-              context,
-              comic,
-              chapters!,
-              i + 1,
-              chapterTitles[i],
-              history,
-            ),
-          ),
-        ],
         if (tags.isNotEmpty) ...[
           SliverToBoxAdapter(
             child: Padding(
@@ -284,6 +249,41 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
                     ),
                 ],
               ),
+            ),
+          ),
+        ],
+        if (chapterTitles.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              child: Row(
+                children: [
+                  Text(
+                    'Chapters'.tl,
+                    style: context.textTheme.labelMedium?.copyWith(
+                      color: context.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const Spacer(),
+                  Text(
+                    '${chapterTitles.length}',
+                    style: context.textTheme.labelSmall?.copyWith(
+                      color: context.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          SliverList.builder(
+            itemCount: chapterTitles.length,
+            itemBuilder: (context, i) => _buildChapterEntry(
+              context,
+              comic,
+              chapters!,
+              i + 1,
+              chapterTitles[i],
+              history,
             ),
           ),
         ],

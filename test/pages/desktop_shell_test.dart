@@ -572,7 +572,7 @@ void main() {
         id: 'preview-1',
         title: 'Preview Comic',
         subtitle: '',
-        tags: const [],
+        tags: const ['Fantasy'],
         directory: 'preview-1',
         chapters: const ComicChapters({
           'c1': 'Chapter One',
@@ -593,7 +593,7 @@ void main() {
           author: '',
           coverPath: '',
           type: ComicType.local,
-          tags: const [],
+          tags: const ['Fantasy'],
         ),
       );
       appdata.implicitData['favoriteFolder'] = {
@@ -624,6 +624,13 @@ void main() {
       expect(find.text('Chapter One'), findsOneWidget);
       expect(find.text('Chapter Two'), findsOneWidget);
       expect(find.text('Chapter Three'), findsOneWidget);
+      // Tags come before the chapter list so a long list cannot hide them.
+      expect(find.text('Tags'), findsOneWidget);
+      expect(find.text('Fantasy'), findsWidgets);
+      expect(
+        tester.getTopLeft(find.text('Tags')).dy,
+        lessThan(tester.getTopLeft(find.text('Chapters')).dy),
+      );
 
       manager.deleteComicWithId('preview-smoke', 'preview-1', ComicType.local);
       LocalManager().deleteComic(local, false);
