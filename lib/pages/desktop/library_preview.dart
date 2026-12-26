@@ -1,7 +1,10 @@
 part of 'library_page.dart';
 
 class _LibraryPreview extends StatefulWidget {
-  const _LibraryPreview();
+  const _LibraryPreview({this.selected});
+
+  /// The comic to preview; null falls back to the last read.
+  final Comic? selected;
 
   @override
   State<_LibraryPreview> createState() => _LibraryPreviewState();
@@ -12,6 +15,14 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
   /// refetch. Keyed by sourceKey/id.
   static final _detailsCache = <String, ComicDetails>{};
 
+  /// Progress and downloaded state change while reading or downloading;
+  /// both managers notify. Kept in one object so rebuilds do not churn
+  /// listener subscriptions.
+  late final Listenable _progressListenable = Listenable.merge([
+    HistoryManager(),
+    LocalManager(),
+  ]);
+
   String? _loadedKey;
 
   ComicDetails? _details;
@@ -20,8 +31,7 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
 
   @override
   Widget build(BuildContext context) {
-    final state = LibraryScope.of(context);
-    final comic = state.selected ?? _lastRead();
+    final comic = widget.selected ?? _lastRead();
     if (comic == null) {
       return Material(
         color: context.colorScheme.surfaceContainer,
@@ -32,9 +42,7 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     return Material(
       color: context.colorScheme.surfaceContainer,
       child: ListenableBuilder(
-        // Progress and downloaded state change while reading or downloading;
-        // both managers notify.
-        listenable: Listenable.merge([HistoryManager(), LocalManager()]),
+        listenable: _progressListenable,
         builder: (context, _) => _buildPreview(context, comic),
       ),
     );

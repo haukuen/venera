@@ -41,8 +41,9 @@ class _TapScaleBuilder extends StatefulWidget {
   final VoidCallback? onLongPress;
   final void Function(TapDownDetails)? onSecondaryTapDown;
 
-  /// When provided, [onTap] is delayed until the double-tap timeout passes,
-  /// which is the "single click previews, double click opens" behaviour.
+  /// When provided, [onTap] runs immediately on the first click and a second
+  /// click within [kDoubleTapTimeout] invokes this instead — the "single click
+  /// previews, double click opens" behaviour without delaying the preview.
   final VoidCallback? onDoubleTap;
   final BorderRadius? borderRadius;
 
@@ -53,8 +54,44 @@ class _TapScaleBuilder extends StatefulWidget {
 class _TapScaleBuilderState extends State<_TapScaleBuilder> {
   bool _pressed = false;
 
+  /// Armed after a click when [onDoubleTap] is set; active means the next
+  /// click within the timeout is the second half of a double click.
+  Timer? _doubleClickTimer;
+
+  @override
+  void didUpdateWidget(covariant _TapScaleBuilder oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onDoubleTap == null) {
+      _doubleClickTimer?.cancel();
+      _doubleClickTimer = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _doubleClickTimer?.cancel();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    if (widget.onDoubleTap != null && (_doubleClickTimer?.isActive ?? false)) {
+      _doubleClickTimer!.cancel();
+      _doubleClickTimer = null;
+      widget.onDoubleTap!();
+      return;
+    }
+    widget.onTap?.call();
+    if (widget.onDoubleTap != null) {
+      _doubleClickTimer?.cancel();
+      _doubleClickTimer = Timer(kDoubleTapTimeout, () {
+        _doubleClickTimer = null;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final hasTap = widget.onTap != null || widget.onDoubleTap != null;
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),
@@ -70,8 +107,7 @@ class _TapScaleBuilderState extends State<_TapScaleBuilder> {
         duration: const Duration(milliseconds: 100),
         child: InkWell(
           borderRadius: widget.borderRadius,
-          onTap: widget.onTap,
-          onDoubleTap: widget.onDoubleTap,
+          onTap: hasTap ? _handleTap : null,
           onLongPress: widget.onLongPress,
           onSecondaryTapDown: widget.onSecondaryTapDown,
           child: widget.child,

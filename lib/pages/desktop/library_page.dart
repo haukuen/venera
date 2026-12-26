@@ -67,7 +67,11 @@ class LibraryState extends State<LibraryPage> {
   String? folder;
 
   /// The comic shown in the preview pane; null falls back to the last read.
-  Comic? selected;
+  /// A notifier so selecting a tile only rebuilds the grid and the preview,
+  /// not the side bar and the rest of the library.
+  final ValueNotifier<Comic?> _selected = ValueNotifier(null);
+
+  Comic? get selected => _selected.value;
 
   bool _folderTreeExpanded = false;
 
@@ -77,6 +81,12 @@ class LibraryState extends State<LibraryPage> {
   void initState() {
     super.initState();
     _restoreView();
+  }
+
+  @override
+  void dispose() {
+    _selected.dispose();
+    super.dispose();
   }
 
   void _restoreView() {
@@ -129,6 +139,7 @@ class LibraryState extends State<LibraryPage> {
   void showNetworkFolder(String key) => _showFavorites(key, true);
 
   void _showFavorites(String name, bool isNetwork) {
+    _selected.value = null;
     setState(() {
       view = isNetwork
           ? LibraryView.networkFolder
@@ -136,23 +147,29 @@ class LibraryState extends State<LibraryPage> {
           ? LibraryView.allFavorites
           : LibraryView.localFolder;
       folder = name;
-      selected = null;
     });
     _persistFolder();
   }
 
   void showView(LibraryView target) {
     if (view == target && folder == null) return;
+    _selected.value = null;
     setState(() {
       view = target;
       folder = null;
-      selected = null;
     });
   }
 
   void select(Comic? comic) {
-    if (identical(comic, selected)) return;
-    setState(() => selected = comic);
+    final current = _selected.value;
+    if (identical(comic, current)) return;
+    if (comic != null &&
+        current != null &&
+        comic.id == current.id &&
+        comic.sourceKey == current.sourceKey) {
+      return;
+    }
+    _selected.value = comic;
   }
 
   void setFolderTreeExpanded(bool value) {
@@ -213,13 +230,26 @@ class LibraryState extends State<LibraryPage> {
                 width: 1,
                 color: context.colorScheme.outlineVariant,
               ),
-              Expanded(child: _buildMiddle(context)),
+              Expanded(
+                child: ValueListenableBuilder<Comic?>(
+                  valueListenable: _selected,
+                  builder: (context, selected, _) =>
+                      _buildMiddle(context, selected),
+                ),
+              ),
               if (showPreview) ...[
                 VerticalDivider(
                   width: 1,
                   color: context.colorScheme.outlineVariant,
                 ),
-                SizedBox(width: _kPreviewWidth, child: _LibraryPreview()),
+                SizedBox(
+                  width: _kPreviewWidth,
+                  child: ValueListenableBuilder<Comic?>(
+                    valueListenable: _selected,
+                    builder: (context, selected, _) =>
+                        _LibraryPreview(selected: selected),
+                  ),
+                ),
               ],
             ],
           );
@@ -228,7 +258,7 @@ class LibraryState extends State<LibraryPage> {
     );
   }
 
-  Widget _buildMiddle(BuildContext context) {
+  Widget _buildMiddle(BuildContext context, Comic? selected) {
     // The embedded favorites page keeps its own state per folder so scroll
     // positions survive switching between folders.
     final token = favoritesFolderToken;

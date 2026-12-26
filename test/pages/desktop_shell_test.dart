@@ -162,19 +162,21 @@ void main() {
       );
       await tester.pump();
 
-      // A single tap is held back until the double-tap window closes, then
-      // fires once as a preview.
+      // A single tap previews immediately instead of waiting for the
+      // double-tap timeout.
       await tester.tap(find.byType(ComicTile));
-      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
       expect(taps, 1);
       expect(doubleTaps, 0);
+      await tester.pump(const Duration(milliseconds: 400));
 
-      // Two quick taps count as one open, not two previews.
+      // Two quick taps: the first previews, the second opens.
+      taps = 0;
       await tester.tap(find.byType(ComicTile));
       await tester.pump(const Duration(milliseconds: 50));
       await tester.tap(find.byType(ComicTile));
       await tester.pump(const Duration(milliseconds: 400));
-      expect(taps, 1, reason: 'double tap must not also fire the single tap');
+      expect(taps, 1, reason: 'only the first click of the pair previews');
       expect(doubleTaps, 1);
       await _settle(tester);
     });
@@ -506,12 +508,24 @@ void main() {
       );
       await tester.pump();
       expect(find.text('Pushed Page'), findsOneWidget);
+      final library = tester.state<LibraryState>(
+        find.byType(LibraryPage, skipOffstage: false),
+      );
 
       shell.setTab(1);
       await tester.pump();
       expect(find.text('Pushed Page'), findsNothing);
       expect(shell.navigatorKey.currentState!.canPop(), isFalse);
       expect(find.byType(DesktopExplorePage), findsOneWidget);
+      // The hidden tab stays mounted with the same state, so switching back
+      // does not rebuild or reload it.
+      expect(find.byType(LibraryPage), findsNothing);
+      expect(
+        tester.state<LibraryState>(
+          find.byType(LibraryPage, skipOffstage: false),
+        ),
+        same(library),
+      );
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });

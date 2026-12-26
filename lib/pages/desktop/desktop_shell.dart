@@ -500,9 +500,24 @@ class _DesktopMainView extends StatefulWidget {
 }
 
 class _DesktopMainViewState extends State<_DesktopMainView> {
+  /// Tab pages are built lazily and kept mounted after their first visit, so
+  /// switching tabs only changes which one is visible instead of tearing down
+  /// and reloading the page (grid data, scroll offsets, selection).
+  final List<Widget?> _pages = List<Widget?>.filled(4, null);
+
+  Widget _pageFor(int index) {
+    return _pages[index] ??= switch (index) {
+      0 => const LibraryPage(),
+      1 => const DesktopExplorePage(),
+      2 => const DesktopDownloadsPage(),
+      _ => const DesktopSourcesPage(),
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
     final shell = widget.shell;
+    final currentTab = shell.currentTab.clamp(0, _pages.length - 1);
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
@@ -511,17 +526,20 @@ class _DesktopMainViewState extends State<_DesktopMainView> {
           shell.navigatorKey.currentState?.pop();
         }
       },
-      child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 160),
-        child: KeyedSubtree(
-          key: ValueKey(shell.currentTab),
-          child: switch (shell.currentTab) {
-            0 => const LibraryPage(),
-            1 => const DesktopExplorePage(),
-            2 => const DesktopDownloadsPage(),
-            _ => const DesktopSourcesPage(),
-          },
-        ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          for (var i = 0; i < _pages.length; i++)
+            Offstage(
+              offstage: i != currentTab,
+              child: TickerMode(
+                enabled: i == currentTab,
+                child: i == currentTab
+                    ? _pageFor(i)
+                    : _pages[i] ?? const SizedBox.shrink(),
+              ),
+            ),
+        ],
       ),
     );
   }
