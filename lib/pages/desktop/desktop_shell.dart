@@ -137,11 +137,20 @@ class DesktopShellState extends State<DesktopShell> {
 
   void _submitSearch(String text) {
     final keyword = text.trim();
-    if (keyword.isEmpty) return;
     searchFocusNode.unfocus();
     navigatorKey.currentState?.push(
-      AppPageRoute(builder: (context) => SearchPage(initialText: keyword)),
+      AppPageRoute(
+        builder: (context) => keyword.isEmpty
+            ? const SearchPage()
+            : SearchPage(initialText: keyword),
+      ),
     );
+  }
+
+  /// Opens the search landing page (sources, options, history) without
+  /// running a query.
+  void openSearchPage() {
+    _submitSearch('');
   }
 
   void openSettings() {
@@ -296,7 +305,15 @@ class DesktopShellState extends State<DesktopShell> {
         textAlignVertical: TextAlignVertical.center,
         decoration: InputDecoration(
           hintText: '${'Search'.tl}...',
-          prefixIcon: const Icon(Icons.search, size: 18),
+          prefixIcon: Tooltip(
+            message: 'Search'.tl,
+            child: IconButton(
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 36, height: 34),
+              icon: const Icon(Icons.search, size: 18),
+              onPressed: () => _submitSearch(searchController.text),
+            ),
+          ),
           prefixIconConstraints: const BoxConstraints(
             minWidth: 36,
             minHeight: 34,

@@ -21,6 +21,7 @@ import 'package:venera/pages/explore_page.dart';
 import 'package:venera/pages/favorites/favorites_page.dart';
 import 'package:venera/pages/history_page.dart';
 import 'package:venera/pages/local_comics_page.dart';
+import 'package:venera/pages/search_page.dart';
 import 'package:venera/utils/data_sync.dart';
 
 import '../support/app_test_harness.dart';
@@ -526,6 +527,30 @@ void main() {
         ),
         same(library),
       );
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+
+    testWidgets('empty search opens the search landing page directly', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      DataSync.instance = DataSync.forTesting();
+      addTearDown(() => DataSync.instance = null);
+      appdata.settings['searchSources'] = <String>[];
+
+      await tester.pumpWidget(
+        MaterialApp(theme: _theme(), home: const DesktopShell()),
+      );
+      await tester.pump();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      field.onSubmitted!('');
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+
+      expect(find.byType(SearchPage), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
