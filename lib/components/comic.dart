@@ -1137,6 +1137,9 @@ class ComicList extends StatefulWidget {
     this.controller,
     this.refreshHandlerCallback,
     this.enablePageStorage = false,
+    this.selectedComic,
+    this.onComicTap,
+    this.onComicDoubleTap,
   });
 
   final Future<Res<List<Comic>>> Function(int page)? loadPage;
@@ -1156,6 +1159,15 @@ class ComicList extends StatefulWidget {
   final void Function(VoidCallback c)? refreshHandlerCallback;
 
   final bool enablePageStorage;
+
+  /// The comic drawn with the selection outline (quick-preview target).
+  final Comic? selectedComic;
+
+  /// Overrides the default tap / double-tap on grid tiles. Used by the
+  /// desktop library's embedded network favorites.
+  final void Function(Comic comic, int heroID)? onComicTap;
+
+  final void Function(Comic comic, int heroID)? onComicDoubleTap;
 
   @override
   State<ComicList> createState() => ComicListState();
@@ -1440,6 +1452,9 @@ class ComicListState extends State<ComicList> {
         SliverGridComics(
           comics: _data[_page] ?? const [],
           menuBuilder: widget.menuBuilder,
+          selectedComic: widget.selectedComic,
+          onTap: widget.onComicTap,
+          onDoubleTap: widget.onComicDoubleTap,
         ),
         if (_data[_page]!.length > 6 && _maxPage != 1)
           _buildSliverPageSelector(),
@@ -1485,6 +1500,9 @@ class ComicListState extends State<ComicList> {
         SliverGridComics(
           comics: _data.values.expand((element) => element).toList(),
           menuBuilder: widget.menuBuilder,
+          selectedComic: widget.selectedComic,
+          onTap: widget.onComicTap,
+          onDoubleTap: widget.onComicDoubleTap,
           onLastItemBuild: () {
             if (_error == null &&
                 (_maxPage == null || _data.length < _maxPage!)) {

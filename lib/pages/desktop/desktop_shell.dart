@@ -7,19 +7,22 @@ import 'package:venera/foundation/app_page_route.dart';
 import 'package:venera/foundation/app_theme.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
+import 'package:venera/foundation/res.dart';
+import 'package:venera/pages/aggregated_search_page.dart';
 import 'package:venera/pages/desktop/downloads_page.dart';
 import 'package:venera/pages/desktop/explore_page.dart';
 import 'package:venera/pages/desktop/library_page.dart';
 import 'package:venera/pages/desktop/sources_page.dart';
 import 'package:venera/pages/search_page.dart';
+import 'package:venera/pages/search_result_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/utils/data_sync.dart';
 import 'package:venera/utils/translations.dart';
 import 'package:window_manager/window_manager.dart';
 
 /// The desktop app shell: a slim title bar with pill tabs, a persistent
-/// search box, sync status and the settings gear, above a nested navigator
-/// that hosts the four main pages and every page pushed from them.
+/// search box, sync status and the settings gear, above one nested navigator
+/// per tab that hosts the tab's page and every page pushed from it.
 ///
 /// Replaces [NaviPane] where [isSupported]; every other platform keeps the
 /// adaptive [NaviPane] (bottom bar / side rail).
@@ -50,16 +53,32 @@ class DesktopShell extends StatefulWidget {
 }
 
 class _DesktopTab {
-  const _DesktopTab(this.label, this.icon);
+  const _DesktopTab(this.label);
 
   final String label;
-  final IconData icon;
 }
 
 class DesktopShellState extends State<DesktopShell> {
   static const _kTitleBarHeight = 48.0;
 
-  final navigatorKey = GlobalKey<NavigatorState>();
+  static const _tabCount = 4;
+
+  /// Below this width the persistent search box collapses into an icon that
+  /// opens the search landing page.
+  static const _kCompactSearchWidth = 760.0;
+
+  /// One navigator per tab so each tab keeps its own pushed page stack.
+  final _tabNavigators = List.generate(
+    _tabCount,
+    (_) => GlobalKey<NavigatorState>(),
+  );
+
+  /// Top search route per tab, used to replace instead of stacking searches.
+  final _searchRoutes = List<Route<dynamic>?>.filled(_tabCount, null);
+
+  /// Tabs whose navigator has been created. Building all four navigators up
+  /// front would mount every tab page on launch.
+  final _visitedTabs = <int>{};
 
   late int _currentTab;
 
@@ -71,10 +90,16 @@ class DesktopShellState extends State<DesktopShell> {
 
   WindowFrameController? _frame;
 
+  /// Navigator of the active tab. Pages push through [App.mainNavigatorKey],
+  /// which follows the active tab.
+  GlobalKey<NavigatorState> get navigatorKey =>
+      _tabNavigators[currentTab.clamp(0, _tabCount - 1)];
+
   @override
   void initState() {
     super.initState();
-    _currentTab = widget.initialTab;
+    _currentTab = widget.initialTab.clamp(0, _tabCount - 1);
+    _visitedTabs.add(_currentTab);
     App.mainNavigatorKey = navigatorKey;
     _countSourceUpdates();
     ComicSourceManager().addListener(_onSourcesChanged);
@@ -97,6 +122,9 @@ class DesktopShellState extends State<DesktopShell> {
     ComicSourceManager().removeListener(_onSourcesChanged);
     // Put the stock frame back in case something else hosts the main view.
     _frame?.setWindowFrame(true);
+    if (App.mainNavigatorKey == navigatorKey) {
+      App.mainNavigatorKey = null;
+    }
     searchController.dispose();
     searchFocusNode.dispose();
     super.dispose();
@@ -122,29 +150,120 @@ class DesktopShellState extends State<DesktopShell> {
   int get currentTab => _currentTab;
 
   void setTab(int index) {
-    // The nested navigator is shared by every tab, so a pushed page would
-    // otherwise stay on top of the newly selected tab until popped.
-    navigatorKey.currentState?.popUntil((route) => route.isFirst);
-    if (index == _currentTab) return;
-    setState(() => _currentTab = index);
+    index = index.clamp(0, _tabCount - 1);
+    if (index == _currentTab) {
+      // Re-tapping the active tab returns that tab to its root page.
+      navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
+    setState(() {
+      _currentTab = index;
+      _visitedTabs.add(index);
+    });
+    App.mainNavigatorKey = navigatorKey;
     appdata.implicitData['desktopTab'] = index;
     appdata.writeImplicitData();
   }
 
+  bool _isEditingText() {
+    final focusContext = FocusManager.instance.primaryFocus?.context;
+    if (focusContext == null) return false;
+    return focusContext.widget is EditableText ||
+        focusContext.findAncestorWidgetOfExactType<EditableText>() != null;
+  }
+
+  void _handleSearchShortcut() {
+    // Leave Ctrl+F to text fields that are already being edited.
+    if (FocusManager.instance.primaryFocus != searchFocusNode &&
+        _isEditingText()) {
+      return;
+    }
+    focusSearch();
+  }
+
   void focusSearch() {
+    if (!mounted) return;
+    if (MediaQuery.sizeOf(context).width < _kCompactSearchWidth) {
+      openSearchPage();
+      return;
+    }
     searchFocusNode.requestFocus();
+    searchController.selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: searchController.text.length,
+    );
+  }
+
+  KeyEventResult _onSearchKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is KeyDownEvent &&
+        event.logicalKey == LogicalKeyboardKey.escape) {
+      if (searchController.text.isNotEmpty) {
+        searchController.clear();
+      } else {
+        searchFocusNode.unfocus();
+      }
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  void _onSearchSubmitted(String text) {
+    // Ignore Enter while an IME composition is still uncommitted.
+    if (searchController.value.composing.isValid) return;
+    _submitSearch(text);
   }
 
   void _submitSearch(String text) {
     final keyword = text.trim();
     searchFocusNode.unfocus();
-    navigatorKey.currentState?.push(
-      AppPageRoute(
-        builder: (context) => keyword.isEmpty
-            ? const SearchPage()
-            : SearchPage(initialText: keyword),
-      ),
+    _pushSearchRoute(
+      keyword.isEmpty ? const SearchPage() : _searchPageFor(keyword),
     );
+  }
+
+  /// Resolves the top search box straight to the right search page for the
+  /// configured default target, mirroring [SearchPage]'s source selection.
+  Widget _searchPageFor(String keyword) {
+    final all = ComicSource.all()
+        .where((e) => e.searchPageData != null)
+        .map((e) => e.key)
+        .toSet();
+    final configured = appdata.settings['searchSources'];
+    final sources = configured is List
+        ? configured.whereType<String>().where(all.contains).toList()
+        : all.toList();
+    if (sources.isEmpty) return const SearchPage();
+    final target = appdata.settings['defaultSearchTarget'];
+    if (target == '_aggregated_') {
+      return AggregatedSearchPage(keyword: keyword);
+    }
+    final sourceKey = target is String && sources.contains(target)
+        ? target
+        : sources.first;
+    return SearchResultPage(
+      text: keyword,
+      sourceKey: sourceKey,
+      options: const [],
+    );
+  }
+
+  /// Pushes a search route on the active tab, replacing the previous search
+  /// route if it is still the top page instead of stacking duplicates.
+  void _pushSearchRoute(Widget page) {
+    final nav = navigatorKey.currentState;
+    if (nav == null) return;
+    final tab = _currentTab;
+    final existing = _searchRoutes[tab];
+    final route = AppPageRoute(builder: (context) => page);
+    _searchRoutes[tab] = route;
+    final future = existing != null && existing.isCurrent
+        ? nav.pushReplacement(route)
+        : nav.push(route);
+    future.whenComplete(() {
+      if (identical(_searchRoutes[tab], route)) {
+        _searchRoutes[tab] = null;
+      }
+    });
   }
 
   /// Opens the search landing page (sources, options, history) without
@@ -170,18 +289,16 @@ class DesktopShellState extends State<DesktopShell> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = [
-      _DesktopTab('Library'.tl, Icons.menu_book_outlined),
-      _DesktopTab('Explore'.tl, Icons.travel_explore_outlined),
-      _DesktopTab('Downloads'.tl, Icons.download_outlined),
-      _DesktopTab('Comic Source'.tl, Icons.extension_outlined),
+    final tabs = const [
+      _DesktopTab('Library'),
+      _DesktopTab('Explore'),
+      _DesktopTab('Downloads'),
+      _DesktopTab('Comic Source'),
     ];
     return CallbackShortcuts(
       bindings: {
-        const SingleActivator(LogicalKeyboardKey.keyK, control: true):
-            focusSearch,
         const SingleActivator(LogicalKeyboardKey.keyF, control: true):
-            focusSearch,
+            _handleSearchShortcut,
         const SingleActivator(LogicalKeyboardKey.comma, control: true):
             openSettings,
         const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
@@ -204,15 +321,34 @@ class DesktopShellState extends State<DesktopShell> {
               builder: (context, _) => _buildTitleBar(context, tabs),
             ),
             Expanded(
-              child: HeroControllerScope(
-                controller: MaterialApp.createMaterialHeroController(),
-                child: Navigator(
-                  key: navigatorKey,
-                  onGenerateRoute: (settings) => AppPageRoute(
-                    preventRebuild: false,
-                    builder: (context) => _DesktopMainView(shell: this),
-                  ),
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  for (var i = 0; i < _tabCount; i++)
+                    if (_visitedTabs.contains(i))
+                      Offstage(
+                        offstage: i != _currentTab,
+                        child: TickerMode(
+                          enabled: i == _currentTab,
+                          child: ExcludeFocus(
+                            excluding: i != _currentTab,
+                            child: HeroControllerScope(
+                              controller:
+                                  MaterialApp.createMaterialHeroController(),
+                              child: Navigator(
+                                key: _tabNavigators[i],
+                                onGenerateRoute: (settings) => AppPageRoute(
+                                  preventRebuild: false,
+                                  builder: (context) => _buildTabPage(i),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      const SizedBox.shrink(),
+                ],
               ),
             ),
           ],
@@ -221,149 +357,253 @@ class DesktopShellState extends State<DesktopShell> {
     );
   }
 
+  Widget _buildTabPage(int index) {
+    return switch (index) {
+      0 => const LibraryPage(),
+      1 => const DesktopExplorePage(),
+      2 => const DesktopDownloadsPage(),
+      _ => const DesktopSourcesPage(),
+    };
+  }
+
   Widget _buildTitleBar(BuildContext context, List<_DesktopTab> tabs) {
     final colorScheme = context.colorScheme;
+    final topPadding = MediaQuery.paddingOf(context).top;
     return Material(
       color: colorScheme.surface,
-      child: SizedBox(
-        height: _kTitleBarHeight + MediaQuery.of(context).padding.top,
-        child: Padding(
-          padding: EdgeInsets.only(top: MediaQuery.of(context).padding.top),
-          child: Row(
-            children: [
-              // Brand + drag area. The window controls sit to the right of
-              // this bar and need empty draggable space to be reachable.
-              DragToMoveArea(
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          final showBrandText = width >= 960;
+          final compactSearch = width < _kCompactSearchWidth;
+          final fullSync = width >= 1100;
+          final searchWidth = width >= 1100 ? 280.0 : 200.0;
+          return Container(
+            height: _kTitleBarHeight + topPadding,
+            padding: EdgeInsets.only(top: topPadding),
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.5),
+                ),
+              ),
+            ),
+            child: Stack(
+              children: [
+                // The whole strip drags the window; interactive controls in
+                // the Row above take precedence when hit.
+                const Positioned.fill(
+                  child: DragToMoveArea(child: SizedBox.expand()),
+                ),
+                Row(
                   children: [
-                    const SizedBox(width: 12),
-                    Image.asset('assets/app_icon.png', width: 22, height: 22),
-                    const SizedBox(width: 8),
-                    Text(
-                      'Venera',
-                      style: context.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
+                    _buildBrand(context, showText: showBrandText),
+                    Expanded(child: _buildTabs(context, tabs)),
+                    if (compactSearch) ...[
+                      _buildTopBarButton(
+                        context,
+                        icon: Icons.search,
+                        tooltip: 'Search'.tl,
+                        onTap: openSearchPage,
                       ),
+                      const SizedBox(width: 4),
+                      _buildSyncChip(context, compact: true),
+                    ] else ...[
+                      _buildSearchBox(context, searchWidth),
+                      const SizedBox(width: 8),
+                      _buildSyncChip(context, compact: !fullSync),
+                    ],
+                    const SizedBox(width: 4),
+                    _buildTopBarButton(
+                      context,
+                      icon: Icons.settings_outlined,
+                      tooltip: '${'Settings'.tl} (Ctrl+,)',
+                      onTap: openSettings,
                     ),
-                    const SizedBox(width: 16),
+                    const SizedBox(width: 4),
+                    // Same buttons the stock frame drew. Absent in the test
+                    // VM, where no WindowFrame exists to take the close flow.
+                    if (_frame != null)
+                      WindowButtons(onClose: _frame!.requestClose),
                   ],
                 ),
-              ),
-              _buildTabs(context, tabs),
-              const Spacer(),
-              _buildSearchBox(context),
-              const SizedBox(width: 12),
-              _buildSyncChip(context),
-              const SizedBox(width: 4),
-              Tooltip(
-                message: 'Settings'.tl,
-                child: IconButton(
-                  icon: const Icon(Icons.settings_outlined),
-                  onPressed: openSettings,
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildBrand(BuildContext context, {required bool showText}) {
+    return IgnorePointer(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset('assets/app_icon.png', width: 22, height: 22),
+            if (showText) ...[
+              const SizedBox(width: 8),
+              Text(
+                'Venera',
+                style: context.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(width: 8),
-              // Same buttons the stock frame drew. Absent in the test VM,
-              // where no WindowFrame exists to take the close flow from.
-              if (_frame != null) WindowButtons(onClose: _frame!.requestClose),
             ],
-          ),
+          ],
         ),
       ),
     );
   }
 
   Widget _buildTabs(BuildContext context, List<_DesktopTab> tabs) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < tabs.length; i++) ...[
-          // Downloads sit visually apart from the two browsing tabs.
-          if (i == 2) const SizedBox(width: 24),
-          _PillTab(
-            label: tabs[i].label,
-            icon: tabs[i].icon,
-            selected: i == _currentTab,
-            badge: i == 3 && _sourceUpdates > 0 ? _sourceUpdates : null,
-            onTap: () => setTab(i),
-          ),
-        ],
-      ],
-    );
-  }
-
-  Widget _buildSearchBox(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    return SizedBox(
-      width: 280,
-      height: 34,
-      child: TextField(
-        controller: searchController,
-        focusNode: searchFocusNode,
-        onSubmitted: _submitSearch,
-        textAlignVertical: TextAlignVertical.center,
-        decoration: InputDecoration(
-          hintText: '${'Search'.tl}...',
-          prefixIcon: Tooltip(
-            message: 'Search'.tl,
-            child: IconButton(
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 36, height: 34),
-              icon: const Icon(Icons.search, size: 18),
-              onPressed: () => _submitSearch(searchController.text),
-            ),
-          ),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 36,
-            minHeight: 34,
-          ),
-          suffixIcon: Tooltip(
-            message: 'Ctrl+K',
-            child: Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Icon(
-                Icons.keyboard_command_key,
-                size: 14,
-                color: colorScheme.onSurfaceVariant,
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (var i = 0; i < tabs.length; i++)
+              _PillTab(
+                label: tabs[i].label.tl,
+                shortcut: 'Ctrl+${i + 1}',
+                selected: i == _currentTab,
+                badge: i == 3 && _sourceUpdates > 0 ? _sourceUpdates : null,
+                onTap: () => setTab(i),
               ),
-            ),
-          ),
-          suffixIconConstraints: const BoxConstraints(
-            minWidth: 28,
-            minHeight: 34,
-          ),
-          isDense: true,
-          contentPadding: const EdgeInsets.symmetric(horizontal: 8),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(AppRadius.full),
-            borderSide: BorderSide.none,
-          ),
-          filled: true,
-          fillColor: colorScheme.surfaceContainerHighest,
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildSyncChip(BuildContext context) {
+  Widget _buildTopBarButton(
+    BuildContext context, {
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    final colorScheme = context.colorScheme;
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: colorScheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: onTap,
+          child: SizedBox(
+            width: 36,
+            height: 36,
+            child: Icon(icon, size: 18, color: colorScheme.onSurfaceVariant),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchBox(BuildContext context, double width) {
+    final colorScheme = context.colorScheme;
+    final borderRadius = BorderRadius.circular(AppRadius.full);
+    return SizedBox(
+      width: width,
+      height: 34,
+      child: Focus(
+        onKeyEvent: _onSearchKeyEvent,
+        child: TextField(
+          controller: searchController,
+          focusNode: searchFocusNode,
+          onSubmitted: _onSearchSubmitted,
+          onTapOutside: (_) => searchFocusNode.unfocus(),
+          textAlignVertical: TextAlignVertical.center,
+          decoration: InputDecoration(
+            hintText: '${'Search'.tl}...',
+            prefixIcon: Tooltip(
+              message: 'Search'.tl,
+              child: IconButton(
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints.tightFor(
+                  width: 36,
+                  height: 34,
+                ),
+                icon: const Icon(Icons.search, size: 18),
+                onPressed: () => _submitSearch(searchController.text),
+              ),
+            ),
+            prefixIconConstraints: const BoxConstraints(
+              minWidth: 36,
+              minHeight: 34,
+            ),
+            suffixIcon: ListenableBuilder(
+              listenable: searchController,
+              builder: (context, _) {
+                if (searchController.text.isEmpty)
+                  return const SizedBox.shrink();
+                return Tooltip(
+                  message: 'Clear'.tl,
+                  child: IconButton(
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 28,
+                      height: 34,
+                    ),
+                    iconSize: 16,
+                    icon: const Icon(Icons.close),
+                    onPressed: () {
+                      searchController.clear();
+                      searchFocusNode.requestFocus();
+                    },
+                  ),
+                );
+              },
+            ),
+            suffixIconConstraints: const BoxConstraints(
+              minWidth: 0,
+              minHeight: 34,
+            ),
+            isDense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 8),
+            border: OutlineInputBorder(
+              borderRadius: borderRadius,
+              borderSide: BorderSide.none,
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: borderRadius,
+              borderSide: BorderSide.none,
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: borderRadius,
+              borderSide: BorderSide(color: colorScheme.primary, width: 2),
+            ),
+            filled: true,
+            fillColor: colorScheme.surfaceContainer,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSyncChip(BuildContext context, {required bool compact}) {
     final status = DataSync().statusSnapshot;
     if (!status.shouldShow) return const SizedBox.shrink();
-    return _SyncChip(status: status);
+    return _SyncChip(status: status, compact: compact);
   }
 }
 
 class _PillTab extends StatelessWidget {
   const _PillTab({
     required this.label,
-    required this.icon,
     required this.selected,
     required this.onTap,
+    this.shortcut,
     this.badge,
   });
 
   final String label;
-  final IconData icon;
+  final String? shortcut;
   final bool selected;
   final VoidCallback onTap;
   final int? badge;
@@ -371,31 +611,45 @@ class _PillTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 2),
-      child: Material(
-        color: selected ? colorScheme.secondaryContainer : Colors.transparent,
-        borderRadius: BorderRadius.circular(AppRadius.full),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.full),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: context.textTheme.labelLarge?.copyWith(
-                    color: selected ? colorScheme.onSecondaryContainer : null,
-                    fontWeight: selected ? FontWeight.w600 : null,
-                  ),
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Tooltip(
+        message: shortcut == null ? label : '$label ($shortcut)',
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Material(
+            color: selected
+                ? colorScheme.secondaryContainer
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(AppRadius.full),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
                 ),
-                if (badge != null) ...[
-                  const SizedBox(width: 6),
-                  _Badge(count: badge!),
-                ],
-              ],
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      label,
+                      style: context.textTheme.labelLarge?.copyWith(
+                        color: selected
+                            ? colorScheme.onSecondaryContainer
+                            : null,
+                        fontWeight: selected ? FontWeight.w600 : null,
+                      ),
+                    ),
+                    if (badge != null) ...[
+                      const SizedBox(width: 6),
+                      _Badge(count: badge!),
+                    ],
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -429,134 +683,132 @@ class _Badge extends StatelessWidget {
 }
 
 class _SyncChip extends StatelessWidget {
-  const _SyncChip({required this.status});
+  const _SyncChip({required this.status, this.compact = false});
 
   final DataSyncStatusSnapshot status;
 
+  final bool compact;
+
+  String get _label {
+    if (status.lastError != null) return 'Sync failed'.tl;
+    if (status.isSyncing) return 'Syncing'.tl;
+    if (status.lastSyncTime == 0) return 'Not synced'.tl;
+    return 'Synced'.tl;
+  }
+
+  Future<void> _runManualSync(
+    BuildContext context,
+    Future<Res<bool>> Function() action,
+  ) async {
+    final res = await action();
+    if (!context.mounted) return;
+    context.showMessage(
+      message: res.error ? (res.errorMessage ?? 'Sync failed'.tl) : 'Synced'.tl,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final status = this.status;
     final colorScheme = context.colorScheme;
     final error = status.lastError != null;
     final syncing = status.isSyncing;
+    final Color background;
+    final Color foreground;
+    if (error) {
+      background = colorScheme.errorContainer;
+      foreground = colorScheme.onErrorContainer;
+    } else if (syncing) {
+      background = colorScheme.secondaryContainer;
+      foreground = colorScheme.onSecondaryContainer;
+    } else {
+      background = colorScheme.surfaceContainer;
+      foreground = colorScheme.onSurfaceVariant;
+    }
+    final timeText = status.lastSyncTime == 0
+        ? 'Not synced'.tl
+        : status.formattedLastSyncTime;
     return Tooltip(
-      message: '${status.title.tl}: ${status.formattedLastSyncTime}',
+      message: '${status.title.tl}: $timeText',
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.full),
         onTap: () {
           final box = context.findRenderObject() as RenderBox;
-          showMenuX(App.rootContext, box.localToGlobal(Offset.zero), [
-            MenuEntry(
-              icon: Icons.cloud_upload_outlined,
-              text: 'Upload'.tl,
-              onClick: () => DataSync().uploadDataManually(),
-            ),
-            MenuEntry(
-              icon: Icons.cloud_download_outlined,
-              text: 'Download'.tl,
-              onClick: () => DataSync().downloadDataManually(),
-            ),
-            if (status.lastError != null)
-              MenuEntry(
-                icon: Icons.error_outline,
-                text: 'Error'.tl,
-                onClick: () => showDialogMessage(
-                  App.rootContext,
-                  'Error'.tl,
-                  status.lastError!,
+          showMenuX(
+            App.rootContext,
+            box.localToGlobal(Offset(0, box.size.height + 4)),
+            [
+              if (syncing)
+                MenuEntry(
+                  icon: Icons.hourglass_top_outlined,
+                  text: 'Syncing'.tl,
+                  onClick: () {},
+                )
+              else ...[
+                MenuEntry(
+                  icon: Icons.cloud_upload_outlined,
+                  text: 'Upload'.tl,
+                  onClick: () =>
+                      _runManualSync(context, DataSync().uploadDataManually),
                 ),
-              ),
-          ]);
+                MenuEntry(
+                  icon: Icons.cloud_download_outlined,
+                  text: 'Download'.tl,
+                  onClick: () =>
+                      _runManualSync(context, DataSync().downloadDataManually),
+                ),
+              ],
+              if (status.lastError != null)
+                MenuEntry(
+                  icon: Icons.error_outline,
+                  text: 'Error'.tl,
+                  onClick: () => showDialogMessage(
+                    App.rootContext,
+                    'Sync failed'.tl,
+                    status.lastError!,
+                  ),
+                ),
+            ],
+          );
         },
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          padding: EdgeInsets.symmetric(
+            horizontal: compact ? 8 : 10,
+            vertical: 6,
+          ),
           decoration: BoxDecoration(
-            color: syncing || error
-                ? colorScheme.errorContainer
-                : colorScheme.surfaceContainerHighest,
+            color: background,
             borderRadius: BorderRadius.circular(AppRadius.full),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (syncing)
-                const SizedBox(
+                SizedBox(
                   width: 14,
                   height: 14,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: foreground,
+                  ),
                 )
               else
                 Icon(
                   error ? Icons.cloud_off_outlined : Icons.cloud_done_outlined,
                   size: 16,
+                  color: foreground,
                 ),
-              const SizedBox(width: 6),
-              Text(
-                error
-                    ? 'Error'.tl
-                    : syncing
-                    ? 'Syncing'.tl
-                    : 'Synced'.tl,
-                style: context.textTheme.labelMedium,
-              ),
+              if (!compact) ...[
+                const SizedBox(width: 6),
+                Text(
+                  _label,
+                  style: context.textTheme.labelMedium?.copyWith(
+                    color: foreground,
+                  ),
+                ),
+              ],
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _DesktopMainView extends StatefulWidget {
-  const _DesktopMainView({required this.shell});
-
-  final DesktopShellState shell;
-
-  @override
-  State<_DesktopMainView> createState() => _DesktopMainViewState();
-}
-
-class _DesktopMainViewState extends State<_DesktopMainView> {
-  /// Tab pages are built lazily and kept mounted after their first visit, so
-  /// switching tabs only changes which one is visible instead of tearing down
-  /// and reloading the page (grid data, scroll offsets, selection).
-  final List<Widget?> _pages = List<Widget?>.filled(4, null);
-
-  Widget _pageFor(int index) {
-    return _pages[index] ??= switch (index) {
-      0 => const LibraryPage(),
-      1 => const DesktopExplorePage(),
-      2 => const DesktopDownloadsPage(),
-      _ => const DesktopSourcesPage(),
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final shell = widget.shell;
-    final currentTab = shell.currentTab.clamp(0, _pages.length - 1);
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        if (shell.navigatorKey.currentState?.canPop() ?? false) {
-          shell.navigatorKey.currentState?.pop();
-        }
-      },
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          for (var i = 0; i < _pages.length; i++)
-            Offstage(
-              offstage: i != currentTab,
-              child: TickerMode(
-                enabled: i == currentTab,
-                child: i == currentTab
-                    ? _pageFor(i)
-                    : _pages[i] ?? const SizedBox.shrink(),
-              ),
-            ),
-        ],
       ),
     );
   }

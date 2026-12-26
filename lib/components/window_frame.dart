@@ -266,7 +266,7 @@ class WindowButtonsState extends State<WindowButtons> with WindowListener {
 
     return SizedBox(
       width: 138,
-      height: _kTitleBarHeight,
+      height: double.infinity,
       child: Row(
         children: [
           WindowButton(

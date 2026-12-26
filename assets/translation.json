@@ -565,6 +565,8 @@
     "Select a comic to preview": "选择一本漫画以预览",
     "Syncing": "同步中",
     "Synced": "已同步",
+    "Not synced": "尚未同步",
+    "Sync failed": "同步失败",
     "@c chapters": "共 @c 章",
     "Select Chapter": "选择章节"
   },
@@ -1134,6 +1136,8 @@
     "Select a comic to preview": "選擇一本漫畫以預覽",
     "Syncing": "同步中",
     "Synced": "已同步",
+    "Not synced": "尚未同步",
+    "Sync failed": "同步失敗",
     "@c chapters": "共 @c 章",
     "Select Chapter": "選擇章節"
   }

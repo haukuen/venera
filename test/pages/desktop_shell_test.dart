@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
 import 'package:venera/foundation/app_theme.dart';
@@ -11,6 +12,7 @@ import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/history.dart';
 import 'package:venera/foundation/local.dart';
+import 'package:venera/foundation/res.dart';
 import 'package:venera/pages/categories_page.dart';
 import 'package:venera/pages/comic_source_page.dart';
 import 'package:venera/pages/desktop/desktop_shell.dart';
@@ -232,18 +234,13 @@ void main() {
       );
 
       Comic? tapped;
-      // The embedded page restores its folder from implicitData; point it at
-      // "all favorites" so the grid has a tile to tap.
-      appdata.implicitData['favoriteFolder'] = {
-        'name': kLocalAllFolderLabel,
-        'isNetwork': false,
-      };
       await tester.pumpWidget(
         MaterialApp(
           theme: _theme(),
           home: Scaffold(
             body: FavoritesPage(
               embedded: true,
+              folder: kLocalAllFolderLabel,
               onComicTap: (c) {
                 tapped = c;
                 return true;
@@ -320,6 +317,58 @@ void main() {
       );
 
       manager.deleteComicWithId('smoke', 'fav-2', const ComicType(0));
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+  });
+
+  group('NetworkFavoritePage desktop hooks', () {
+    testWidgets('embedded mode previews instead of opening and hides Folders', (
+      tester,
+    ) async {
+      final comic = _comic('net-1');
+      final data = FavoriteData(
+        key: 'test-source',
+        title: 'Net Fav',
+        multiFolder: false,
+        loadComic: (page, [folder]) => Future.value(Res([comic])),
+        loadNext: null,
+      );
+      Comic? tapped;
+      tester.view.physicalSize = const Size(700, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: Scaffold(
+            body: NetworkFavoritePage(
+              data,
+              embedded: true,
+              selectedComic: comic,
+              onComicTap: (c) {
+                tapped = c;
+                return true;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // The narrow-window Folders drawer button is hidden when embedded.
+      expect(find.byTooltip('Folders'), findsNothing);
+      expect(find.byType(ComicTile), findsWidgets);
+      expect(
+        tester.widgetList<ComicTile>(find.byType(ComicTile)).first.selected,
+        isTrue,
+      );
+
+      await tester.tap(find.byType(ComicTile).first);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(tapped?.id, comic.id);
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
@@ -483,9 +532,7 @@ void main() {
       await _settle(tester);
     });
 
-    testWidgets('switching tabs pops a page pushed in the shell', (
-      tester,
-    ) async {
+    testWidgets('each tab keeps its own pushed page stack', (tester) async {
       tester.view.physicalSize = const Size(1400, 900);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -512,21 +559,34 @@ void main() {
       final library = tester.state<LibraryState>(
         find.byType(LibraryPage, skipOffstage: false),
       );
+      final libraryNav = shell.navigatorKey.currentState!;
 
       shell.setTab(1);
       await tester.pump();
+      // Each tab has its own navigator: the pushed page is hidden with the
+      // library tab, not popped, and the explore tab starts at its root.
       expect(find.text('Pushed Page'), findsNothing);
+      expect(libraryNav.canPop(), isTrue);
       expect(shell.navigatorKey.currentState!.canPop(), isFalse);
       expect(find.byType(DesktopExplorePage), findsOneWidget);
-      // The hidden tab stays mounted with the same state, so switching back
-      // does not rebuild or reload it.
-      expect(find.byType(LibraryPage), findsNothing);
       expect(
         tester.state<LibraryState>(
           find.byType(LibraryPage, skipOffstage: false),
         ),
         same(library),
       );
+
+      // Switching back restores the library's pushed page.
+      shell.setTab(0);
+      await tester.pump();
+      expect(find.text('Pushed Page'), findsOneWidget);
+      expect(libraryNav.canPop(), isTrue);
+
+      // Re-tapping the active tab returns it to its root.
+      shell.setTab(0);
+      await tester.pump();
+      expect(find.text('Pushed Page'), findsNothing);
+      expect(libraryNav.canPop(), isFalse);
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
@@ -551,6 +611,94 @@ void main() {
       await tester.pump(const Duration(milliseconds: 500));
 
       expect(find.byType(SearchPage), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+
+    testWidgets('title bar fits without overflow at default and min widths', (
+      tester,
+    ) async {
+      DataSync.instance = DataSync.forTesting();
+      addTearDown(() => DataSync.instance = null);
+      for (final size in const [Size(900, 600), Size(500, 600)]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(theme: _theme(), home: const DesktopShell()),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: 'overflow at $size');
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(seconds: 5));
+      }
+    });
+
+    testWidgets('search box Esc clears the text instead of popping the tab', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      DataSync.instance = DataSync.forTesting();
+      addTearDown(() => DataSync.instance = null);
+
+      await tester.pumpWidget(
+        MaterialApp(theme: _theme(), home: const DesktopShell()),
+      );
+      await tester.pump();
+      final shell = tester.state<DesktopShellState>(find.byType(DesktopShell));
+      shell.navigatorKey.currentState!.push(
+        PageRouteBuilder(
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+          pageBuilder: (_, __, ___) =>
+              const Scaffold(body: Text('Below Search')),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.byType(TextField));
+      await tester.enterText(find.byType(TextField), 'keyword');
+      await tester.pump();
+      expect(shell.searchController.text, 'keyword');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(shell.searchController.text, isEmpty);
+      // The route under the search box is still there.
+      expect(find.text('Below Search'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+
+    testWidgets('sync chip distinguishes never synced, syncing and failure', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      DataSync.instance = DataSync.forTesting();
+      addTearDown(() => DataSync.instance = null);
+      appdata.settings['webdav'] = const ['https://example.com/dav', 'u', 'p'];
+      appdata.implicitData['webdavAutoSync'] = true;
+      appdata.settings['lastSyncTime'] = 0;
+      addTearDown(() {
+        appdata.settings['webdav'] = null;
+        appdata.implicitData['webdavAutoSync'] = false;
+      });
+
+      await tester.pumpWidget(
+        MaterialApp(theme: _theme(), home: const DesktopShell()),
+      );
+      await tester.pump();
+      expect(find.text('Not synced'), findsOneWidget);
+      expect(find.text('Synced'), findsNothing);
+
+      // An invalid config fails synchronously and should surface as failure.
+      appdata.settings['webdav'] = const ['invalid'];
+      await DataSync().uploadDataManually();
+      await tester.pump();
+      expect(find.text('Sync failed'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
@@ -586,6 +734,34 @@ void main() {
   });
 
   group('Library quick preview', () {
+    testWidgets('fresh profile shows all favorites instead of Unselected', (
+      tester,
+    ) async {
+      final previous = appdata.implicitData.remove('favoriteFolder');
+      addTearDown(() {
+        if (previous != null) {
+          appdata.implicitData['favoriteFolder'] = previous;
+        }
+      });
+
+      tester.view.physicalSize = const Size(1400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: _theme(),
+          home: const Scaffold(body: LibraryPage()),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Unselected'), findsNothing);
+      expect(find.text('All Favorites'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await _settle(tester);
+    });
+
     testWidgets('shows chapter count and inline chapter entries', (
       tester,
     ) async {

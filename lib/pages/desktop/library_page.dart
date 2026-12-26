@@ -112,6 +112,7 @@ class LibraryState extends State<LibraryPage> {
       }
     }
     view = LibraryView.allFavorites;
+    folder = kLocalAllFolderLabel;
   }
 
   void _persistFolder() {
@@ -149,6 +150,15 @@ class LibraryState extends State<LibraryPage> {
       folder = name;
     });
     _persistFolder();
+  }
+
+  /// The embedded favorites page changed its own folder (rename/delete).
+  void _onEmbeddedFolderChanged(bool isNetwork, String? name) {
+    if (name == null || name == kLocalAllFolderLabel) {
+      _showFavorites(kLocalAllFolderLabel, false);
+    } else {
+      _showFavorites(name, isNetwork);
+    }
   }
 
   void showView(LibraryView target) {
@@ -266,7 +276,11 @@ class LibraryState extends State<LibraryPage> {
       return FavoritesPage(
         key: PageStorageKey('library_fav_$token'),
         embedded: true,
+        folder: token,
+        isNetwork: view == LibraryView.networkFolder,
+        onFolderChanged: _onEmbeddedFolderChanged,
         selectedComic: selected,
+        selectedComicListenable: _selected,
         onComicTap: _previewComic,
         onComicDoubleTap: _previewAndOpenComic,
       );

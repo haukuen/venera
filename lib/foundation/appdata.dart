@@ -158,17 +158,18 @@ class Appdata with Init {
 
   var implicitData = <String, dynamic>{};
 
-  Future<void> writeImplicitData() async {
-    while (_isSavingData) {
-      await Future.delayed(const Duration(milliseconds: 20));
-    }
-    _isSavingData = true;
-    try {
+  Future<void> _implicitWriteQueue = Future<void>.value();
+
+  Future<void> writeImplicitData() {
+    // Serialize writes without polling timers: rapid callers (e.g. tab
+    // switches) queue up and each write snapshots the latest data.
+    _implicitWriteQueue = _implicitWriteQueue.catchError((_) {}).then((
+      _,
+    ) async {
       var file = File(FilePath.join(App.dataPath, 'implicitData.json'));
       await file.writeAsString(jsonEncode(implicitData));
-    } finally {
-      _isSavingData = false;
-    }
+    });
+    return _implicitWriteQueue;
   }
 
   @override
