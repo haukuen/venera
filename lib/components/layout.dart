@@ -76,6 +76,11 @@ class SliverGridDelegateWithFixedHeight extends SliverGridDelegate {
 }
 
 class SliverGridDelegateWithComics extends SliverGridDelegate {
+  /// Max tile extent used by the desktop library's cover-card grid. The
+  /// library's track layout computes column counts from the same value so
+  /// the cards keep their size when the preview dock opens.
+  static const double desktopMaxCrossAxisExtent = 210.0;
+
   SliverGridDelegateWithComics({bool? briefMode, double? maxCrossAxisExtent})
     : useBriefMode =
           briefMode ?? appdata.settings['comicDisplayMode'] == 'brief',

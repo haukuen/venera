@@ -1250,7 +1250,9 @@ class _SliverGridComics extends StatelessWidget {
       }, childCount: comics.length),
       gridDelegate: SliverGridDelegateWithComics(
         briefMode: onDoubleTap != null ? true : null,
-        maxCrossAxisExtent: onDoubleTap != null ? 210.0 : null,
+        maxCrossAxisExtent: onDoubleTap != null
+            ? SliverGridDelegateWithComics.desktopMaxCrossAxisExtent
+            : null,
       ),
     );
   }

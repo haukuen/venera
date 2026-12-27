@@ -842,14 +842,19 @@ void main() {
         lessThan(tester.getTopLeft(find.text('Chapters')).dy),
       );
 
-      // Clicking the same comic again closes the preview pane.
+      // Clicking the same comic again closes the preview pane (after its
+      // slide-out animation finishes).
       await tester.tap(find.byType(ComicTile).first);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
       expect(find.text('3 chapters'), findsNothing);
       expect(find.text('Chapters'), findsNothing);
 
       // Clicking it again opens the preview.
       await tester.tap(find.byType(ComicTile).first);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.pump();
       expect(find.text('3 chapters'), findsOneWidget);
 

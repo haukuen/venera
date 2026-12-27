@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:venera/components/components.dart';
@@ -55,12 +57,20 @@ class LibraryPage extends StatefulWidget {
 }
 
 /// Shared with the side bar and preview pane through [LibraryScope].
-class LibraryState extends State<LibraryPage> {
+class LibraryState extends State<LibraryPage>
+    with SingleTickerProviderStateMixin {
   static const _kSideBarWidth = 224.0;
 
-  static const _kPreviewWidth = 300.0;
-
   LibraryView view = LibraryView.allFavorites;
+
+  late final AnimationController _previewController = AnimationController(
+    vsync: this,
+    duration: AppMotion.enter,
+    reverseDuration: AppMotion.exit,
+  );
+
+  /// The comic kept in the dock while the closing animation runs.
+  Comic? _dockedComic;
 
   /// Folder name for [LibraryView.localFolder] / [LibraryView.networkFolder].
   String? folder;
@@ -80,12 +90,35 @@ class LibraryState extends State<LibraryPage> {
   void initState() {
     super.initState();
     _restoreView();
+    _selected.addListener(_onSelectedChanged);
+    _previewController.addStatusListener(_onPreviewStatusChanged);
   }
 
   @override
   void dispose() {
+    _selected.removeListener(_onSelectedChanged);
+    _previewController.removeStatusListener(_onPreviewStatusChanged);
+    _previewController.dispose();
     _selected.dispose();
     super.dispose();
+  }
+
+  void _onSelectedChanged() {
+    final comic = _selected.value;
+    if (comic != null) {
+      _dockedComic = comic;
+      if (!_previewController.isCompleted) _previewController.forward();
+    } else if (!_previewController.isDismissed) {
+      _previewController.reverse();
+    }
+  }
+
+  void _onPreviewStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed &&
+        _selected.value == null &&
+        _dockedComic != null) {
+      setState(() => _dockedComic = null);
+    }
   }
 
   void _restoreView() {
@@ -235,7 +268,6 @@ class LibraryState extends State<LibraryPage> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
-              final canShowPreview = width >= changePointThreePane;
               return Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpace.xl,
@@ -252,41 +284,98 @@ class LibraryState extends State<LibraryPage> {
                     ),
                     const SizedBox(width: AppSpace.lg20),
                     Expanded(
-                      child: ValueListenableBuilder<Comic?>(
-                        valueListenable: _selected,
-                        builder: (context, selected, _) {
-                          final showPreview =
-                              selected != null && canShowPreview;
-                          return Column(
-                            children: [
-                              _LibraryHeader(
-                                state: this,
-                                hasSelection: showPreview,
-                              ),
-                              Expanded(
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    // The grid always uses the full workspace
-                                    // width; the preview floats above it as an
-                                    // inspector panel so tile sizes stay stable
-                                    // when it opens/closes.
-                                    _buildMiddle(context, selected),
-                                    if (showPreview)
-                                      Positioned(
-                                        top: 4,
-                                        right: 4,
-                                        bottom: 4,
-                                        width: _kPreviewWidth,
-                                        child: _buildPreviewPanel(
-                                          context,
-                                          selected,
+                      child: LayoutBuilder(
+                        builder: (context, middleConstraints) {
+                          final middleWidth = middleConstraints.maxWidth;
+                          // Split the workspace into equal tracks with the
+                          // same tile-extent formula the comic grid uses: the
+                          // preview dock takes the last 2 tracks, so cards
+                          // keep exactly the same width in both states.
+                          final tileScale =
+                              (appdata.settings['comicTileScale'] as num?)
+                                  ?.toDouble() ??
+                              1.0;
+                          final maxExtent =
+                              SliverGridDelegateWithComics
+                                  .desktopMaxCrossAxisExtent *
+                              tileScale;
+                          final trackCount = math.max(
+                            1,
+                            (middleWidth / maxExtent).ceil(),
+                          );
+                          final trackWidth = middleWidth / trackCount;
+                          final canShowPreview =
+                              width >= changePointThreePane && trackCount >= 5;
+                          return ValueListenableBuilder<Comic?>(
+                            valueListenable: _selected,
+                            builder: (context, selected, _) {
+                              final displayComic = selected ?? _dockedComic;
+                              final showDock =
+                                  displayComic != null && canShowPreview;
+                              final gridWidth = showDock
+                                  ? trackWidth * (trackCount - 2)
+                                  : middleWidth;
+                              final dockWidth = middleWidth - gridWidth;
+                              return Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  SizedBox(
+                                    width: gridWidth,
+                                    child: Column(
+                                      children: [
+                                        _LibraryHeader(
+                                          state: this,
+                                          hasSelection: showDock,
                                         ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
+                                        Expanded(
+                                          child: _buildMiddle(
+                                            context,
+                                            selected,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (canShowPreview)
+                                    SizedBox(
+                                      width: dockWidth,
+                                      child: showDock
+                                          ? AnimatedBuilder(
+                                              animation: _previewController,
+                                              child: Padding(
+                                                padding: const EdgeInsets.only(
+                                                  left: 12,
+                                                ),
+                                                child: _panel(
+                                                  context,
+                                                  _LibraryPreview(
+                                                    selected: displayComic,
+                                                  ),
+                                                  radius: AppRadius.panel,
+                                                ),
+                                              ),
+                                              builder: (context, child) {
+                                                final t = Curves.easeOutCubic
+                                                    .transform(
+                                                      _previewController.value,
+                                                    );
+                                                return Opacity(
+                                                  opacity: t,
+                                                  child: Transform.translate(
+                                                    offset: Offset(
+                                                      24 * (1 - t),
+                                                      0,
+                                                    ),
+                                                    child: child,
+                                                  ),
+                                                );
+                                              },
+                                            )
+                                          : const SizedBox.shrink(),
+                                    ),
+                                ],
+                              );
+                            },
                           );
                         },
                       ),
@@ -305,47 +394,21 @@ class LibraryState extends State<LibraryPage> {
     BuildContext context,
     Widget child, {
     double radius = AppRadius.card,
-    bool floating = false,
   }) {
     final scheme = context.colorScheme;
     return Material(
-      color: floating
-          ? scheme.surfaceContainerLowest
-          : scheme.surfaceContainerLow,
-      elevation: floating ? 8 : 0,
-      shadowColor: Colors.black.withValues(alpha: 0.28),
+      color: scheme.surfaceContainerLow,
       borderRadius: BorderRadius.circular(radius),
       clipBehavior: Clip.antiAlias,
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.35),
+            color: scheme.outlineVariant.withValues(alpha: 0.25),
           ),
         ),
         child: child,
       ),
-    );
-  }
-
-  Widget _buildPreviewPanel(BuildContext context, Comic selected) {
-    return _panel(
-      context,
-      TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: AppMotion.enter,
-        curve: Curves.easeOutCubic,
-        builder: (context, value, child) => Opacity(
-          opacity: value,
-          child: Transform.translate(
-            offset: Offset(24 * (1 - value), 0),
-            child: child,
-          ),
-        ),
-        child: _LibraryPreview(selected: selected),
-      ),
-      radius: AppRadius.panel,
-      floating: true,
     );
   }
 
