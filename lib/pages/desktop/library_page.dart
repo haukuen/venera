@@ -257,51 +257,35 @@ class LibraryState extends State<LibraryPage> {
                         builder: (context, selected, _) {
                           final showPreview =
                               selected != null && canShowPreview;
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                          return Column(
                             children: [
+                              _LibraryHeader(
+                                state: this,
+                                hasSelection: showPreview,
+                              ),
                               Expanded(
-                                child: Column(
+                                child: Stack(
+                                  fit: StackFit.expand,
                                   children: [
-                                    _LibraryHeader(
-                                      state: this,
-                                      hasSelection: selected != null,
-                                    ),
-                                    Expanded(
-                                      child: _buildMiddle(context, selected),
-                                    ),
+                                    // The grid always uses the full workspace
+                                    // width; the preview floats above it as an
+                                    // inspector panel so tile sizes stay stable
+                                    // when it opens/closes.
+                                    _buildMiddle(context, selected),
+                                    if (showPreview)
+                                      Positioned(
+                                        top: 4,
+                                        right: 4,
+                                        bottom: 4,
+                                        width: _kPreviewWidth,
+                                        child: _buildPreviewPanel(
+                                          context,
+                                          selected,
+                                        ),
+                                      ),
                                   ],
                                 ),
                               ),
-                              if (showPreview) ...[
-                                const SizedBox(width: AppSpace.lg20),
-                                SizedBox(
-                                  width: _kPreviewWidth,
-                                  child: _panel(
-                                    context,
-                                    TweenAnimationBuilder<double>(
-                                      tween: Tween(begin: 0, end: 1),
-                                      duration: AppMotion.enter,
-                                      curve: Curves.easeOutCubic,
-                                      builder: (context, value, child) =>
-                                          Opacity(
-                                            opacity: value,
-                                            child: Transform.translate(
-                                              offset: Offset(
-                                                24 * (1 - value),
-                                                0,
-                                              ),
-                                              child: child,
-                                            ),
-                                          ),
-                                      child: _LibraryPreview(
-                                        selected: selected,
-                                      ),
-                                    ),
-                                    radius: AppRadius.panel,
-                                  ),
-                                ),
-                              ],
                             ],
                           );
                         },
@@ -321,21 +305,47 @@ class LibraryState extends State<LibraryPage> {
     BuildContext context,
     Widget child, {
     double radius = AppRadius.card,
+    bool floating = false,
   }) {
     final scheme = context.colorScheme;
     return Material(
-      color: scheme.surfaceContainerLow,
+      color: floating
+          ? scheme.surfaceContainerLowest
+          : scheme.surfaceContainerLow,
+      elevation: floating ? 8 : 0,
+      shadowColor: Colors.black.withValues(alpha: 0.28),
       borderRadius: BorderRadius.circular(radius),
       clipBehavior: Clip.antiAlias,
       child: DecoratedBox(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius),
           border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.25),
+            color: scheme.outlineVariant.withValues(alpha: 0.35),
           ),
         ),
         child: child,
       ),
+    );
+  }
+
+  Widget _buildPreviewPanel(BuildContext context, Comic selected) {
+    return _panel(
+      context,
+      TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: AppMotion.enter,
+        curve: Curves.easeOutCubic,
+        builder: (context, value, child) => Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(24 * (1 - value), 0),
+            child: child,
+          ),
+        ),
+        child: _LibraryPreview(selected: selected),
+      ),
+      radius: AppRadius.panel,
+      floating: true,
     );
   }
 

@@ -820,9 +820,12 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
+      final tileSizeBefore = tester.getSize(find.byType(ComicTile).first);
       await tester.tap(find.byType(ComicTile).first);
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 100));
+      // Opening the preview must not resize the grid tiles underneath.
+      expect(tester.getSize(find.byType(ComicTile).first), tileSizeBefore);
 
       expect(find.text('3 chapters'), findsOneWidget);
       expect(find.text('Start'), findsOneWidget);
