@@ -65,7 +65,7 @@ class LibraryState extends State<LibraryPage> {
   /// Folder name for [LibraryView.localFolder] / [LibraryView.networkFolder].
   String? folder;
 
-  /// The comic shown in the preview pane; null falls back to the last read.
+  /// The comic shown in the preview pane; null means the preview is closed.
   /// A notifier so selecting a tile only rebuilds the grid and the preview,
   /// not the side bar and the rest of the library.
   final ValueNotifier<Comic?> _selected = ValueNotifier(null);
@@ -75,17 +75,6 @@ class LibraryState extends State<LibraryPage> {
   bool _folderTreeExpanded = false;
 
   String _folderFilter = '';
-
-  bool _previewCollapsed =
-      appdata.implicitData['libraryPreviewCollapsed'] == true;
-
-  bool get previewCollapsed => _previewCollapsed;
-
-  void togglePreview() {
-    setState(() => _previewCollapsed = !_previewCollapsed);
-    appdata.implicitData['libraryPreviewCollapsed'] = _previewCollapsed;
-    appdata.writeImplicitData();
-  }
 
   @override
   void initState() {
@@ -246,10 +235,7 @@ class LibraryState extends State<LibraryPage> {
           child: LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
-              // Below the three-pane breakpoint the preview is hidden; inside
-              // it the user can still collapse it via the hide button.
               final canShowPreview = width >= changePointThreePane;
-              final showPreview = canShowPreview && !_previewCollapsed;
               return Padding(
                 padding: const EdgeInsets.fromLTRB(
                   AppSpace.xl,
@@ -266,57 +252,61 @@ class LibraryState extends State<LibraryPage> {
                     ),
                     const SizedBox(width: AppSpace.lg20),
                     Expanded(
-                      child: Column(
-                        children: [
-                          _LibraryHeader(state: this),
-                          Expanded(
-                            child: ValueListenableBuilder<Comic?>(
-                              valueListenable: _selected,
-                              builder: (context, selected, _) =>
-                                  _buildMiddle(context, selected),
-                            ),
-                          ),
-                        ],
+                      child: ValueListenableBuilder<Comic?>(
+                        valueListenable: _selected,
+                        builder: (context, selected, _) {
+                          final showPreview =
+                              selected != null && canShowPreview;
+                          return Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  children: [
+                                    _LibraryHeader(
+                                      state: this,
+                                      hasSelection: selected != null,
+                                    ),
+                                    Expanded(
+                                      child: _buildMiddle(context, selected),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (showPreview) ...[
+                                const SizedBox(width: AppSpace.lg20),
+                                SizedBox(
+                                  width: _kPreviewWidth,
+                                  child: _panel(
+                                    context,
+                                    TweenAnimationBuilder<double>(
+                                      tween: Tween(begin: 0, end: 1),
+                                      duration: AppMotion.enter,
+                                      curve: Curves.easeOutCubic,
+                                      builder: (context, value, child) =>
+                                          Opacity(
+                                            opacity: value,
+                                            child: Transform.translate(
+                                              offset: Offset(
+                                                24 * (1 - value),
+                                                0,
+                                              ),
+                                              child: child,
+                                            ),
+                                          ),
+                                      child: _LibraryPreview(
+                                        selected: selected,
+                                      ),
+                                    ),
+                                    radius: AppRadius.panel,
+                                  ),
+                                ),
+                              ],
+                            ],
+                          );
+                        },
                       ),
                     ),
-                    if (showPreview) ...[
-                      const SizedBox(width: AppSpace.lg20),
-                      SizedBox(
-                        width: _kPreviewWidth,
-                        child: _panel(
-                          context,
-                          ValueListenableBuilder<Comic?>(
-                            valueListenable: _selected,
-                            builder: (context, selected, _) => _LibraryPreview(
-                              selected: selected,
-                              onCollapse: togglePreview,
-                            ),
-                          ),
-                          radius: AppRadius.panel,
-                        ),
-                      ),
-                    ] else if (canShowPreview) ...[
-                      const SizedBox(width: AppSpace.lg20),
-                      SizedBox(
-                        width: 52,
-                        child: _panel(
-                          context,
-                          Center(
-                            child: Tooltip(
-                              message: 'Show preview'.tl,
-                              child: IconButton(
-                                icon: const Icon(
-                                  Icons.article_outlined,
-                                  size: 18,
-                                ),
-                                onPressed: togglePreview,
-                              ),
-                            ),
-                          ),
-                          radius: AppRadius.panel,
-                        ),
-                      ),
-                    ],
                   ],
                 ),
               );
@@ -411,10 +401,17 @@ class LibraryState extends State<LibraryPage> {
     );
   }
 
-  /// Single click in the grid: show the comic in the right preview pane and
-  /// swallow the tap so nothing opens.
+  /// Single click in the grid: open the comic in the right preview pane, or
+  /// close the preview if the same comic is clicked again.
   bool _previewComic(Comic comic) {
-    select(comic);
+    final current = _selected.value;
+    if (current != null &&
+        current.id == comic.id &&
+        current.sourceKey == comic.sourceKey) {
+      _selected.value = null;
+    } else {
+      select(comic);
+    }
     return true;
   }
 
@@ -428,9 +425,12 @@ class LibraryState extends State<LibraryPage> {
 /// The desktop page header above the embedded list: a large title and a
 /// count, replacing the mobile-sized AppBar title inside each embedded page.
 class _LibraryHeader extends StatelessWidget {
-  const _LibraryHeader({required this.state});
+  const _LibraryHeader({required this.state, this.hasSelection = false});
 
   final LibraryState state;
+
+  /// Whether a comic is selected (the preview pane is open).
+  final bool hasSelection;
 
   String get _title => switch (state.view) {
     LibraryView.allFavorites => 'All Favorites'.tl,
@@ -498,6 +498,17 @@ class _LibraryHeader extends StatelessWidget {
               style: context.textTheme.labelMedium?.copyWith(
                 color: colorScheme.onSurfaceVariant,
                 fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+          if (!hasSelection) ...[
+            const SizedBox(width: AppSpace.sm),
+            Tooltip(
+              message: 'Click to preview · Double-click to open'.tl,
+              child: Icon(
+                Icons.info_outline,
+                size: 16,
+                color: colorScheme.onSurfaceVariant,
               ),
             ),
           ],

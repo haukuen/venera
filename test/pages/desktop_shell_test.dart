@@ -104,26 +104,26 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
     }
 
-    testWidgets('shows the side bar and the preview pane on a wide window', (
-      tester,
-    ) async {
-      await pumpLibrary(tester, const Size(1400, 900));
+    testWidgets(
+      'shows the side bar and keeps the preview hidden until selected',
+      (tester) async {
+        await pumpLibrary(tester, const Size(1400, 900));
 
-      expect(find.byType(LibraryPage), findsOneWidget);
-      // Quick views are always present; they are entries, not content.
-      expect(find.text('All Favorites'), findsWidgets);
-      expect(find.text('History'), findsOneWidget);
-      expect(find.text('Local'), findsOneWidget);
-      // Nothing selected yet: the preview pane explains itself and the
-      // single-click / double-click gesture.
-      expect(find.text('Select a comic to preview'), findsOneWidget);
-      expect(
-        find.text('Click to preview · Double-click to open'),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-      await _settle(tester);
-    });
+        expect(find.byType(LibraryPage), findsOneWidget);
+        // Quick views are always present; they are entries, not content.
+        expect(find.text('All Favorites'), findsWidgets);
+        expect(find.text('History'), findsOneWidget);
+        expect(find.text('Local'), findsOneWidget);
+        // The preview opens on a comic click, so nothing is shown at first.
+        expect(find.text('Select a comic to preview'), findsNothing);
+        expect(
+          find.byTooltip('Click to preview · Double-click to open'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await _settle(tester);
+      },
+    );
 
     testWidgets('hides the preview pane when the grid would be too narrow', (
       tester,
@@ -132,25 +132,6 @@ void main() {
 
       expect(find.text('All Favorites'), findsWidgets);
       expect(find.text('Select a comic to preview'), findsNothing);
-      expect(find.byTooltip('Show preview'), findsNothing);
-      expect(tester.takeException(), isNull);
-      await _settle(tester);
-    });
-
-    testWidgets('preview pane can be collapsed and restored', (tester) async {
-      appdata.implicitData.remove('libraryPreviewCollapsed');
-      addTearDown(() => appdata.implicitData.remove('libraryPreviewCollapsed'));
-      await pumpLibrary(tester, const Size(1400, 900));
-
-      expect(find.text('Select a comic to preview'), findsOneWidget);
-      await tester.tap(find.byTooltip('Hide preview'));
-      await tester.pump();
-      expect(find.text('Select a comic to preview'), findsNothing);
-      expect(find.byTooltip('Show preview'), findsOneWidget);
-
-      await tester.tap(find.byTooltip('Show preview'));
-      await tester.pump();
-      expect(find.text('Select a comic to preview'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
@@ -857,6 +838,17 @@ void main() {
         tester.getTopLeft(find.text('Tags')).dy,
         lessThan(tester.getTopLeft(find.text('Chapters')).dy),
       );
+
+      // Clicking the same comic again closes the preview pane.
+      await tester.tap(find.byType(ComicTile).first);
+      await tester.pump();
+      expect(find.text('3 chapters'), findsNothing);
+      expect(find.text('Chapters'), findsNothing);
+
+      // Clicking it again opens the preview.
+      await tester.tap(find.byType(ComicTile).first);
+      await tester.pump();
+      expect(find.text('3 chapters'), findsOneWidget);
 
       manager.deleteComicWithId('preview-smoke', 'preview-1', ComicType.local);
       LocalManager().deleteComic(local, false);

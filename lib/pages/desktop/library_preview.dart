@@ -1,13 +1,10 @@
 part of 'library_page.dart';
 
 class _LibraryPreview extends StatefulWidget {
-  const _LibraryPreview({this.selected, this.onCollapse});
+  const _LibraryPreview({this.selected});
 
-  /// The comic to preview; null falls back to the last read.
+  /// The comic to preview; null shows the placeholder.
   final Comic? selected;
-
-  /// Hides the preview pane (shown as a button in the preview header).
-  final VoidCallback? onCollapse;
 
   @override
   State<_LibraryPreview> createState() => _LibraryPreviewState();
@@ -43,8 +40,8 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
   @override
   void didUpdateWidget(covariant _LibraryPreview oldWidget) {
     super.didUpdateWidget(oldWidget);
-    final oldComic = oldWidget.selected ?? _lastRead();
-    final newComic = widget.selected ?? _lastRead();
+    final oldComic = oldWidget.selected;
+    final newComic = widget.selected;
     final oldKey = oldComic == null ? null : _keyOf(oldComic);
     final newKey = newComic == null ? null : _keyOf(newComic);
     if (oldKey != newKey) _scrollToTop();
@@ -70,53 +67,20 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
 
   @override
   Widget build(BuildContext context) {
-    final isFallback = widget.selected == null;
-    final comic = widget.selected ?? _lastRead();
+    final comic = widget.selected;
     if (comic == null) {
       return Material(
         color: context.colorScheme.surfaceContainer,
-        child: _withCollapseButton(_buildEmpty(context)),
+        child: _buildEmpty(context),
       );
     }
     _ensureDetails(comic);
     return Material(
       color: context.colorScheme.surfaceContainer,
-      child: _withCollapseButton(
-        ListenableBuilder(
-          listenable: _progressListenable,
-          builder: (context, _) =>
-              _buildPreview(context, comic, isFallback: isFallback),
-        ),
+      child: ListenableBuilder(
+        listenable: _progressListenable,
+        builder: (context, _) => _buildPreview(context, comic),
       ),
-    );
-  }
-
-  Widget _withCollapseButton(Widget child) {
-    if (widget.onCollapse == null) return child;
-    return Stack(
-      children: [
-        Positioned.fill(child: child),
-        Positioned(
-          top: 6,
-          right: 6,
-          child: Material(
-            color: Colors.transparent,
-            child: Tooltip(
-              message: 'Hide preview'.tl,
-              child: IconButton(
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints.tightFor(
-                  width: 28,
-                  height: 28,
-                ),
-                iconSize: 18,
-                icon: const Icon(Icons.keyboard_arrow_right),
-                onPressed: widget.onCollapse,
-              ),
-            ),
-          ),
-        ),
-      ],
     );
   }
 
@@ -178,11 +142,6 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     _detailsError = null;
     _loadingDetails = false;
     setState(() {});
-  }
-
-  Comic? _lastRead() {
-    final recent = HistoryManager().getRecent();
-    return recent.isEmpty ? null : recent.first;
   }
 
   ComicChapters? _chaptersOf(Comic comic) {
@@ -257,11 +216,7 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     );
   }
 
-  Widget _buildPreview(
-    BuildContext context,
-    Comic comic, {
-    required bool isFallback,
-  }) {
+  Widget _buildPreview(BuildContext context, Comic comic) {
     final type = ComicType.fromKey(comic.sourceKey);
     final history = HistoryManager().find(comic.id, type);
     final isLocal = comic is LocalComic || comic.sourceKey == 'local';
@@ -280,12 +235,7 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              16,
-              widget.onCollapse != null ? 40 : 20,
-              0,
-            ),
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
             child: Text(
               'Quick preview'.tl,
               style: context.textTheme.labelMedium?.copyWith(
@@ -297,12 +247,7 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              20,
-              12,
-              widget.onCollapse != null ? 40 : 20,
-              12,
-            ),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -312,16 +257,6 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (isFallback) ...[
-                        Text(
-                          'Recently read'.tl,
-                          style: context.textTheme.labelSmall?.copyWith(
-                            color: colorScheme.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                      ],
                       Text(
                         comic.title,
                         maxLines: 2,
