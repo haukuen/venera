@@ -59,7 +59,7 @@ class _DesktopTab {
 }
 
 class DesktopShellState extends State<DesktopShell> {
-  static const _kTitleBarHeight = 48.0;
+  static const _kTitleBarHeight = 56.0;
 
   static const _tabCount = 4;
 
@@ -442,13 +442,17 @@ class DesktopShellState extends State<DesktopShell> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Image.asset('assets/app_icon.png', width: 22, height: 22),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              child: Image.asset('assets/app_icon.png', width: 26, height: 26),
+            ),
             if (showText) ...[
               const SizedBox(width: 8),
               Text(
                 'Venera',
                 style: context.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
                 ),
               ),
             ],
@@ -518,7 +522,7 @@ class DesktopShellState extends State<DesktopShell> {
     final borderRadius = BorderRadius.circular(AppRadius.full);
     return SizedBox(
       width: width,
-      height: 34,
+      height: 36,
       child: Focus(
         onKeyEvent: _onSearchKeyEvent,
         child: TextField(
@@ -527,6 +531,7 @@ class DesktopShellState extends State<DesktopShell> {
           onSubmitted: _onSearchSubmitted,
           onTapOutside: (_) => searchFocusNode.unfocus(),
           textAlignVertical: TextAlignVertical.center,
+          style: context.textTheme.bodyMedium,
           decoration: InputDecoration(
             hintText: '${'Search'.tl}...',
             prefixIcon: Tooltip(
@@ -535,7 +540,7 @@ class DesktopShellState extends State<DesktopShell> {
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints.tightFor(
                   width: 36,
-                  height: 34,
+                  height: 36,
                 ),
                 icon: const Icon(Icons.search, size: 18),
                 onPressed: () => _submitSearch(searchController.text),
@@ -543,7 +548,7 @@ class DesktopShellState extends State<DesktopShell> {
             ),
             prefixIconConstraints: const BoxConstraints(
               minWidth: 36,
-              minHeight: 34,
+              minHeight: 36,
             ),
             suffixIcon: ListenableBuilder(
               listenable: searchController,
@@ -557,7 +562,7 @@ class DesktopShellState extends State<DesktopShell> {
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints.tightFor(
                       width: 28,
-                      height: 34,
+                      height: 36,
                     ),
                     iconSize: 16,
                     icon: const Icon(Icons.close),
@@ -571,7 +576,7 @@ class DesktopShellState extends State<DesktopShell> {
             ),
             suffixIconConstraints: const BoxConstraints(
               minWidth: 0,
-              minHeight: 34,
+              minHeight: 36,
             ),
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 8),
@@ -751,8 +756,8 @@ class _SyncChip extends StatelessWidget {
       background = colorScheme.secondaryContainer;
       foreground = colorScheme.onSecondaryContainer;
     } else {
-      background = colorScheme.surfaceContainer;
-      foreground = colorScheme.onSurfaceVariant;
+      background = colorScheme.secondaryContainer.withValues(alpha: 0.55);
+      foreground = colorScheme.onSecondaryContainer;
     }
     final timeText = status.lastSyncTime == 0
         ? 'Not synced'.tl

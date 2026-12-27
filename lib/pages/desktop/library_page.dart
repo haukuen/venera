@@ -56,9 +56,9 @@ class LibraryPage extends StatefulWidget {
 
 /// Shared with the side bar and preview pane through [LibraryScope].
 class LibraryState extends State<LibraryPage> {
-  static const _kSideBarWidth = 240.0;
+  static const _kSideBarWidth = 224.0;
 
-  static const _kPreviewWidth = 320.0;
+  static const _kPreviewWidth = 300.0;
 
   LibraryView view = LibraryView.allFavorites;
 
@@ -241,80 +241,110 @@ class LibraryState extends State<LibraryPage> {
           }
           return KeyEventResult.ignored;
         },
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            // Below the three-pane breakpoint the preview is hidden; inside it
-            // the user can still collapse it via the preview's hide button.
-            final canShowPreview = width >= changePointThreePane;
-            final showPreview = canShowPreview && !_previewCollapsed;
-            return Row(
-              children: [
-                SizedBox(
-                  width: _kSideBarWidth,
-                  child: Material(
-                    color: context.colorScheme.surfaceContainer,
-                    child: _LibrarySideBar(),
-                  ),
+        child: ColoredBox(
+          color: context.colorScheme.surface,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              // Below the three-pane breakpoint the preview is hidden; inside
+              // it the user can still collapse it via the hide button.
+              final canShowPreview = width >= changePointThreePane;
+              final showPreview = canShowPreview && !_previewCollapsed;
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.xl,
+                  AppSpace.lg20,
+                  AppSpace.xl,
+                  AppSpace.xl,
                 ),
-                VerticalDivider(
-                  width: 1,
-                  color: context.colorScheme.outlineVariant,
-                ),
-                Expanded(
-                  child: Column(
-                    children: [
-                      _LibraryHeader(state: this),
-                      Expanded(
-                        child: ValueListenableBuilder<Comic?>(
-                          valueListenable: _selected,
-                          builder: (context, selected, _) =>
-                              _buildMiddle(context, selected),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: _kSideBarWidth,
+                      child: _panel(context, _LibrarySideBar()),
+                    ),
+                    const SizedBox(width: AppSpace.lg20),
+                    Expanded(
+                      child: Column(
+                        children: [
+                          _LibraryHeader(state: this),
+                          Expanded(
+                            child: ValueListenableBuilder<Comic?>(
+                              valueListenable: _selected,
+                              builder: (context, selected, _) =>
+                                  _buildMiddle(context, selected),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (showPreview) ...[
+                      const SizedBox(width: AppSpace.lg20),
+                      SizedBox(
+                        width: _kPreviewWidth,
+                        child: _panel(
+                          context,
+                          ValueListenableBuilder<Comic?>(
+                            valueListenable: _selected,
+                            builder: (context, selected, _) => _LibraryPreview(
+                              selected: selected,
+                              onCollapse: togglePreview,
+                            ),
+                          ),
+                          radius: AppRadius.panel,
+                        ),
+                      ),
+                    ] else if (canShowPreview) ...[
+                      const SizedBox(width: AppSpace.lg20),
+                      SizedBox(
+                        width: 52,
+                        child: _panel(
+                          context,
+                          Center(
+                            child: Tooltip(
+                              message: 'Show preview'.tl,
+                              child: IconButton(
+                                icon: const Icon(
+                                  Icons.article_outlined,
+                                  size: 18,
+                                ),
+                                onPressed: togglePreview,
+                              ),
+                            ),
+                          ),
+                          radius: AppRadius.panel,
                         ),
                       ),
                     ],
-                  ),
+                  ],
                 ),
-                if (showPreview) ...[
-                  VerticalDivider(
-                    width: 1,
-                    color: context.colorScheme.outlineVariant,
-                  ),
-                  SizedBox(
-                    width: _kPreviewWidth,
-                    child: ValueListenableBuilder<Comic?>(
-                      valueListenable: _selected,
-                      builder: (context, selected, _) => _LibraryPreview(
-                        selected: selected,
-                        onCollapse: togglePreview,
-                      ),
-                    ),
-                  ),
-                ] else if (canShowPreview) ...[
-                  VerticalDivider(
-                    width: 1,
-                    color: context.colorScheme.outlineVariant,
-                  ),
-                  Material(
-                    color: context.colorScheme.surfaceContainer,
-                    child: SizedBox(
-                      width: 44,
-                      child: Center(
-                        child: Tooltip(
-                          message: 'Show preview'.tl,
-                          child: IconButton(
-                            icon: const Icon(Icons.article_outlined, size: 18),
-                            onPressed: togglePreview,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            );
-          },
+              );
+            },
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _panel(
+    BuildContext context,
+    Widget child, {
+    double radius = AppRadius.card,
+  }) {
+    final scheme = context.colorScheme;
+    return Material(
+      color: scheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(radius),
+      clipBehavior: Clip.antiAlias,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.25),
+          ),
+        ),
+        child: child,
       ),
     );
   }
@@ -410,41 +440,44 @@ class _LibraryHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final count = _count;
-    return Material(
-      color: colorScheme.surface,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          AppSpace.xl,
-          AppSpace.md,
-          AppSpace.xl,
-          AppSpace.sm,
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.baseline,
-          textBaseline: TextBaseline.alphabetic,
-          children: [
-            Expanded(
-              child: Text(
-                _title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: context.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
+    var countText = count == null ? null : '@c items'.tlParams({'c': count});
+    if (state.view == LibraryView.allFavorites && state.updatesCount > 0) {
+      final updates = '@c updates'.tlParams({'c': state.updatesCount});
+      countText = countText == null ? updates : '$countText · $updates';
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.xs,
+        AppSpace.xs,
+        AppSpace.xs,
+        AppSpace.lg,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Expanded(
+            child: Text(
+              _title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.25,
               ),
             ),
-            if (count != null) ...[
-              const SizedBox(width: AppSpace.sm),
-              Text(
-                '@c items'.tlParams({'c': count}),
-                style: context.textTheme.labelMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
+          ),
+          if (countText != null) ...[
+            const SizedBox(width: AppSpace.md),
+            Text(
+              countText,
+              style: context.textTheme.labelMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
-            ],
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

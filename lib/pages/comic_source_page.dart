@@ -20,7 +20,10 @@ part 'comic_source/edit_file_page.dart';
 part 'comic_source/login_page.dart';
 
 class ComicSourcePage extends StatelessWidget {
-  const ComicSourcePage({super.key});
+  const ComicSourcePage({super.key, this.embedded = false});
+
+  /// Hosted in the desktop shell, which draws the page title itself.
+  final bool embedded;
 
   static Future<void> update(
     ComicSource source, [
@@ -131,12 +134,17 @@ class ComicSourcePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(body: const _Body());
+    return Scaffold(
+      backgroundColor: Colors.transparent,
+      body: _Body(embedded: embedded),
+    );
   }
 }
 
 class _Body extends StatefulWidget {
-  const _Body();
+  const _Body({this.embedded = false});
+
+  final bool embedded;
 
   @override
   State<_Body> createState() => _BodyState();
@@ -165,7 +173,13 @@ class _BodyState extends State<_Body> {
   Widget build(BuildContext context) {
     return SmoothCustomScrollView(
       slivers: [
-        SliverAppbar(title: Text('Comic Source'.tl), style: AppbarStyle.shadow),
+        if (!widget.embedded)
+          SliverAppbar(
+            title: Text('Comic Source'.tl),
+            style: AppbarStyle.shadow,
+          )
+        else
+          const SliverToBoxAdapter(child: SizedBox(height: 8)),
         buildCard(context),
         for (var source in ComicSource.all())
           _SliverComicSource(

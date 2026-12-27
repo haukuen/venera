@@ -76,11 +76,17 @@ class SliverGridDelegateWithFixedHeight extends SliverGridDelegate {
 }
 
 class SliverGridDelegateWithComics extends SliverGridDelegate {
-  SliverGridDelegateWithComics();
+  SliverGridDelegateWithComics({bool? briefMode, double? maxCrossAxisExtent})
+    : useBriefMode =
+          briefMode ?? appdata.settings['comicDisplayMode'] == 'brief',
+      scale = (appdata.settings['comicTileScale'] as num).toDouble(),
+      maxCrossAxisExtent = maxCrossAxisExtent ?? 192.0;
 
-  final bool useBriefMode = appdata.settings['comicDisplayMode'] == 'brief';
+  final bool useBriefMode;
 
-  final double scale = (appdata.settings['comicTileScale'] as num).toDouble();
+  final double scale;
+
+  final double maxCrossAxisExtent;
 
   @override
   SliverGridLayout getLayout(SliverConstraints constraints) {
@@ -114,7 +120,7 @@ class SliverGridDelegateWithComics extends SliverGridDelegate {
     SliverConstraints constraints,
     double scale,
   ) {
-    final maxCrossAxisExtent = 192.0 * scale;
+    final maxCrossAxisExtent = this.maxCrossAxisExtent * scale;
     const childAspectRatio = 0.64;
     const crossAxisSpacing = 0.0;
     int crossAxisCount =
@@ -143,7 +149,8 @@ class SliverGridDelegateWithComics extends SliverGridDelegate {
   bool shouldRelayout(covariant SliverGridDelegate oldDelegate) {
     if (oldDelegate is! SliverGridDelegateWithComics) return true;
     if (oldDelegate.scale != scale ||
-        oldDelegate.useBriefMode != useBriefMode) {
+        oldDelegate.useBriefMode != useBriefMode ||
+        oldDelegate.maxCrossAxisExtent != maxCrossAxisExtent) {
       return true;
     }
     return false;

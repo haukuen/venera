@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/app_theme.dart';
 import 'package:venera/foundation/image_provider/cached_image.dart';
 import 'package:venera/foundation/local.dart';
 import 'package:venera/network/download.dart';
+import 'package:venera/utils/io.dart' show bytesToReadableString;
 import 'package:venera/utils/translations.dart';
 
 /// Downloads tab of the desktop shell: the download queue on top and the
@@ -19,30 +22,81 @@ class DesktopDownloadsPage extends StatelessWidget {
       listenable: LocalManager(),
       builder: (context, _) {
         final tasks = LocalManager().downloadingTasks;
-        return SmoothCustomScrollView(
-          slivers: [
-            SliverAppbar(
-              title: Text('Downloads'.tl),
-              style: AppbarStyle.shadow,
-            ),
-            if (tasks.isEmpty)
-              SliverToBoxAdapter(
-                child: EmptyState(
-                  message: 'No downloads'.tl,
-                  icon: Icons.download_done_outlined,
+        final totalSpeed = tasks.fold<int>(
+          0,
+          (sum, task) =>
+              sum + ((task.isPaused || task.isError) ? 0 : task.speed),
+        );
+        final scheme = context.colorScheme;
+        return ColoredBox(
+          color: scheme.surface,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppSpace.xl,
+                  AppSpace.lg20,
+                  AppSpace.xl,
+                  AppSpace.md,
                 ),
-              )
-            else
-              SliverToBoxAdapter(child: _buildQueue(context, tasks)),
-          ],
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Downloads'.tl,
+                            style: context.textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.25,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            [
+                              '@c items'.tlParams({'c': tasks.length}),
+                              if (totalSpeed > 0)
+                                '${bytesToReadableString(totalSpeed)}/s',
+                            ].join(' · '),
+                            style: context.textTheme.labelMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: tasks.isEmpty
+                    ? EmptyState(
+                        message: 'No downloads'.tl,
+                        icon: Icons.download_done_outlined,
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(
+                          AppSpace.xl,
+                          0,
+                          AppSpace.xl,
+                          AppSpace.xl,
+                        ),
+                        itemCount: tasks.length,
+                        itemBuilder: (context, i) => Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpace.md),
+                          child: _DownloadRow(task: tasks[i]),
+                        ),
+                      ),
+              ),
+            ],
+          ),
         );
       },
-    );
-  }
-
-  Widget _buildQueue(BuildContext context, List<DownloadTask> tasks) {
-    return Column(
-      children: [for (final task in tasks) _DownloadRow(task: task)],
     );
   }
 }
@@ -85,32 +139,142 @@ class _DownloadRowState extends State<_DownloadRow> {
   @override
   Widget build(BuildContext context) {
     final task = widget.task;
+    final scheme = context.colorScheme;
     final speed = task.isPaused || task.isError ? 0 : task.speed;
-    return ListTile(
-      leading: task.cover == null
-          ? null
-          : Image(image: CachedImageProvider(task.cover!)),
-      title: Text(task.title),
-      subtitle: Column(
+    final statusText = task.isError
+        ? 'Error'.tl
+        : task.isPaused
+        ? 'Paused'.tl
+        : '${bytesToReadableString(speed)}/s';
+    final statusColor = task.isError
+        ? scheme.error
+        : task.isPaused
+        ? scheme.onSurfaceVariant
+        : scheme.primary;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(AppRadius.card),
+        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.3)),
+      ),
+      child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(task.message),
-          const SizedBox(height: 4),
-          LinearProgressIndicator(value: task.progress),
-        ],
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('$speed B/s'),
-          if (task.isPaused)
-            IconButton(
-              icon: const Icon(Icons.play_arrow),
-              onPressed: task.resume,
-            )
-          else
-            IconButton(icon: const Icon(Icons.pause), onPressed: task.pause),
-          IconButton(icon: const Icon(Icons.close), onPressed: task.cancel),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.control),
+            child: SizedBox(
+              width: 56,
+              height: 80,
+              child: task.cover == null
+                  ? ColoredBox(
+                      color: scheme.surfaceContainerHigh,
+                      child: Icon(
+                        Icons.menu_book_outlined,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    )
+                  : Image(
+                      image: CachedImageProvider(task.cover!),
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => ColoredBox(
+                        color: scheme.surfaceContainerHigh,
+                        child: Icon(
+                          Icons.menu_book_outlined,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        task.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    if (task.isPaused)
+                      IconButton(
+                        tooltip: 'Resume'.tl,
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        icon: const Icon(Icons.play_arrow),
+                        onPressed: task.resume,
+                      )
+                    else
+                      IconButton(
+                        tooltip: 'Pause'.tl,
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        icon: const Icon(Icons.pause),
+                        onPressed: task.pause,
+                      ),
+                    IconButton(
+                      tooltip: 'Cancel'.tl,
+                      visualDensity: VisualDensity.compact,
+                      iconSize: 18,
+                      icon: const Icon(Icons.close),
+                      onPressed: task.cancel,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        task.message,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      '${(task.progress.clamp(0.0, 1.0) * 100).round()}%',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: scheme.primary,
+                        fontWeight: FontWeight.w600,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(AppRadius.full),
+                  child: LinearProgressIndicator(
+                    value: task.progress.clamp(0.0, 1.0),
+                    minHeight: 6,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    color: task.isError ? scheme.error : null,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  statusText,
+                  style: context.textTheme.labelSmall?.copyWith(
+                    color: statusColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );

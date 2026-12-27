@@ -572,6 +572,10 @@
     "Show preview": "显示预览",
     "Hide preview": "隐藏预览",
     "@c items": "@c 项",
+    "@c updates": "@c 部有更新",
+    "Quick preview": "快速概览",
+    "Reading progress": "阅读进度",
+    "Resume": "继续",
     "@c chapters": "共 @c 章",
     "Select Chapter": "选择章节"
   },
@@ -1148,6 +1152,10 @@
     "Show preview": "顯示預覽",
     "Hide preview": "隱藏預覽",
     "@c items": "@c 項",
+    "@c updates": "@c 部有更新",
+    "Quick preview": "快速概覽",
+    "Reading progress": "閱讀進度",
+    "Resume": "繼續",
     "@c chapters": "共 @c 章",
     "Select Chapter": "選擇章節"
   }

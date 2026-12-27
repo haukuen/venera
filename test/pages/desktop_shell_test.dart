@@ -745,12 +745,13 @@ void main() {
 
       // Does not throw: the pages must not require a NaviPane ancestor.
       expect(tester.takeException(), isNull);
-      expect(find.byType(OptionChip), findsNWidgets(2));
+      expect(find.text('Explore'), findsWidgets);
+      expect(find.text('Categories'), findsOneWidget);
       expect(find.byType(ExplorePage), findsOneWidget);
       // Categories is offstage until its chip is picked; IndexedStack keeps
       // both pages alive.
       expect(find.byType(CategoriesPage, skipOffstage: false), findsOneWidget);
-      await tester.tap(find.byType(OptionChip).at(1));
+      await tester.tap(find.text('Categories'));
       await tester.pump();
       expect(find.byType(CategoriesPage), findsOneWidget);
       await _settle(tester);

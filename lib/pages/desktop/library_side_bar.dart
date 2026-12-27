@@ -41,7 +41,7 @@ class _LibrarySideBarState extends State<_LibrarySideBar> {
   Widget build(BuildContext context) {
     final state = LibraryScope.of(context);
     return ListView(
-      padding: const EdgeInsets.only(top: 12, bottom: 24),
+      padding: const EdgeInsets.only(top: 14, bottom: 20),
       children: [
         _SectionTitle('Quick Views'.tl),
         _ViewEntry(
@@ -150,12 +150,27 @@ class _LibrarySideBarState extends State<_LibrarySideBar> {
                   minHeight: 32,
                 ),
                 isDense: true,
+                filled: true,
+                fillColor: context.colorScheme.surfaceContainer,
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 8,
                   vertical: 6,
                 ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  borderSide: BorderSide(
+                    color: context.colorScheme.outlineVariant.withValues(
+                      alpha: 0.5,
+                    ),
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.control),
+                  borderSide: BorderSide(
+                    color: context.colorScheme.outlineVariant.withValues(
+                      alpha: 0.5,
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -256,7 +271,7 @@ class _ViewEntry extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final rowRadius = BorderRadius.circular(AppRadius.md);
+    final rowRadius = BorderRadius.circular(AppRadius.control);
     return Semantics(
       button: true,
       selected: selected,
@@ -275,7 +290,7 @@ class _ViewEntry extends StatelessWidget {
               hoverColor: colorScheme.surfaceContainerHigh,
               onTap: onTap,
               child: SizedBox(
-                height: 36,
+                height: 38,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
                   child: Row(

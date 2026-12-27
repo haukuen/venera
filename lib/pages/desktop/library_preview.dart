@@ -282,7 +282,24 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               20,
+              16,
+              widget.onCollapse != null ? 40 : 20,
+              0,
+            ),
+            child: Text(
+              'Quick preview'.tl,
+              style: context.textTheme.labelMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
               20,
+              12,
               widget.onCollapse != null ? 40 : 20,
               12,
             ),
@@ -341,7 +358,7 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: _buildProgress(context, history, chapters),
           ),
         ),
@@ -384,18 +401,19 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
         if (tags.isNotEmpty) ...[
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
               child: Text(
                 'Tags'.tl,
                 style: context.textTheme.labelMedium?.copyWith(
                   color: context.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
           ),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: const EdgeInsets.symmetric(horizontal: 20),
               child: Wrap(
                 spacing: 6,
                 runSpacing: 6,
@@ -409,8 +427,16 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                         ),
-                        labelStyle: context.textTheme.labelSmall,
+                        labelStyle: context.textTheme.labelSmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w500,
+                        ),
+                        backgroundColor: colorScheme.surfaceContainer,
+                        side: BorderSide.none,
+                        shape: const StadiumBorder(),
                         visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
                         onPressed: () => _searchTag(context, tag, source),
                       ),
                     ),
@@ -422,20 +448,32 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
         if (chapterTitles.isNotEmpty) ...[
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+              padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
               child: Row(
                 children: [
                   Text(
                     'Chapters'.tl,
                     style: context.textTheme.labelMedium?.copyWith(
                       color: context.colorScheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                   const Spacer(),
-                  Text(
-                    '${chapterTitles.length}',
-                    style: context.textTheme.labelSmall?.copyWith(
-                      color: context.colorScheme.onSurfaceVariant,
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 1,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainer,
+                      borderRadius: BorderRadius.circular(AppRadius.full),
+                    ),
+                    child: Text(
+                      '${chapterTitles.length}',
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
                 ],
@@ -499,6 +537,44 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     );
   }
 
+  Widget _badgePill(
+    BuildContext context,
+    String text, {
+    IconData? icon,
+    bool primary = false,
+  }) {
+    final scheme = context.colorScheme;
+    final background = primary
+        ? scheme.secondaryContainer
+        : scheme.surfaceContainer;
+    final foreground = primary
+        ? scheme.onSecondaryContainer
+        : scheme.onSurfaceVariant;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(AppRadius.full),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 13, color: foreground),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            text,
+            style: context.textTheme.labelSmall?.copyWith(
+              color: foreground,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSourceLine(
     BuildContext context,
     ComicSource? source,
@@ -514,27 +590,94 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (isLocal || downloaded)
-          Chip(
-            avatar: const Icon(Icons.download_done, size: 14),
-            label: Text('Local'.tl),
-            labelStyle: context.textTheme.labelSmall,
-            visualDensity: VisualDensity.compact,
-            padding: EdgeInsets.zero,
+          _badgePill(
+            context,
+            'Local'.tl,
+            icon: Icons.download_done,
+            primary: true,
           )
         else if (source != null)
-          Chip(
-            label: Text(source.name),
-            labelStyle: context.textTheme.labelSmall,
-            visualDensity: VisualDensity.compact,
-            backgroundColor: colorScheme.surfaceContainerHighest,
-          ),
+          _badgePill(context, source.name, primary: true),
         if (total > 0)
           Text(
             '@c chapters'.tlParams({'c': total}),
             style: context.textTheme.labelSmall?.copyWith(
               color: colorScheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
+      ],
+    );
+  }
+
+  Widget _progressCard(
+    BuildContext context, {
+    required Widget header,
+    double? ratio,
+    Widget? footer,
+  }) {
+    final scheme = context.colorScheme;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(AppRadius.control),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          header,
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.full),
+            child: ratio == null
+                ? LinearProgressIndicator(
+                    minHeight: 6,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    color: scheme.outline,
+                  )
+                : LinearProgressIndicator(
+                    value: ratio.clamp(0.0, 1.0),
+                    minHeight: 6,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                  ),
+          ),
+          if (footer != null) ...[const SizedBox(height: 8), footer],
+        ],
+      ),
+    );
+  }
+
+  Widget _progressTitle(
+    BuildContext context,
+    String title, {
+    String? trailing,
+  }) {
+    final scheme = context.colorScheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.textTheme.labelMedium?.copyWith(
+              color: scheme.onSurface,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          Text(
+            trailing,
+            style: context.textTheme.labelSmall?.copyWith(
+              color: scheme.primary,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ],
     );
   }
@@ -546,11 +689,25 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
   ) {
     final colorScheme = context.colorScheme;
     if (history == null) {
-      return Text(
-        'Not started'.tl,
-        style: context.textTheme.bodySmall?.copyWith(
-          color: colorScheme.onSurfaceVariant,
+      return _progressCard(
+        context,
+        header: Row(
+          children: [
+            Icon(
+              Icons.play_circle_outline,
+              size: 16,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Not started'.tl,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
         ),
+        ratio: 0,
       );
     }
     final total = chapters?.length ?? 0;
@@ -562,78 +719,47 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
           ? (history.page / history.maxPage!).clamp(0.0, 1.0)
           : 0.0;
       final ratio = ((ep - 1 + pageFraction) / total).clamp(0.0, 1.0);
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                'Chapter @ep'.tlParams({'ep': ep}),
-                style: context.textTheme.bodySmall,
-              ),
-              const Spacer(),
-              Text(
-                '$ep / $total',
-                style: context.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          LinearProgressIndicator(value: ratio),
-          if (history.maxPage != null && history.maxPage! > 0) ...[
-            const SizedBox(height: 6),
-            Text(
-              '${'Page @page'.tlParams({'page': history.page})} / ${history.maxPage}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.textTheme.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
-        ],
-      );
-    }
-    // No chapter list available: fall back to progress within the chapter.
-    final page = history.page;
-    final maxPage = history.maxPage;
-    final ratio = maxPage == null || maxPage == 0 ? null : page / maxPage;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              'Chapter @ep'.tlParams({'ep': history.ep}),
-              style: context.textTheme.bodySmall,
-            ),
-            const Spacer(),
-            if (maxPage != null)
-              Text(
-                '$page / $maxPage',
-                style: context.textTheme.labelSmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-          ],
+      return _progressCard(
+        context,
+        header: _progressTitle(
+          context,
+          'Reading progress'.tl,
+          trailing: '$ep / $total',
         ),
-        const SizedBox(height: 6),
-        if (ratio != null)
-          LinearProgressIndicator(value: ratio.clamp(0.0, 1.0))
-        else
-          LinearProgressIndicator(value: 1, color: colorScheme.outline),
-        const SizedBox(height: 6),
-        Text(
-          history.description,
+        ratio: ratio,
+        footer: Text(
+          'Chapter @ep'.tlParams({'ep': ep}) +
+              (history.maxPage != null && history.maxPage! > 0
+                  ? ' · ${'Page @page'.tlParams({'page': history.page})} / ${history.maxPage}'
+                  : ''),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: context.textTheme.labelSmall?.copyWith(
             color: colorScheme.onSurfaceVariant,
           ),
         ),
-      ],
+      );
+    }
+    // No chapter list available: fall back to progress within the chapter.
+    final page = history.page;
+    final maxPage = history.maxPage;
+    final ratio = maxPage == null || maxPage == 0 ? null : page / maxPage;
+    return _progressCard(
+      context,
+      header: _progressTitle(
+        context,
+        'Chapter @ep'.tlParams({'ep': history.ep}),
+        trailing: maxPage == null ? null : '$page / $maxPage',
+      ),
+      ratio: ratio,
+      footer: Text(
+        history.description,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: context.textTheme.labelSmall?.copyWith(
+          color: colorScheme.onSurfaceVariant,
+        ),
+      ),
     );
   }
 
@@ -649,8 +775,18 @@ class _LibraryPreviewState extends State<_LibraryPreview> {
     return SizedBox(
       width: double.infinity,
       child: FilledButton.icon(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size.fromHeight(44),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.control),
+          ),
+          textStyle: context.textTheme.labelLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: context.colorScheme.onPrimary,
+          ),
+        ),
         onPressed: () => _openReader(context, comic),
-        icon: Icon(hasProgress ? Icons.menu_book : Icons.play_arrow),
+        icon: Icon(hasProgress ? Icons.menu_book : Icons.play_arrow, size: 18),
         label: Text(
           hasProgress
               ? 'Continue Chapter @ep'.tlParams({'ep': currentEp ?? history.ep})
