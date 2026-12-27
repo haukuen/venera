@@ -249,7 +249,7 @@ class _Divider extends StatelessWidget {
 }
 
 /// A row in the view tree. Selected rows get the M3 rail indicator shape.
-class _ViewEntry extends StatelessWidget {
+class _ViewEntry extends StatefulWidget {
   const _ViewEntry({
     required this.icon,
     required this.label,
@@ -269,87 +269,116 @@ class _ViewEntry extends StatelessWidget {
   final int? badge;
 
   @override
+  State<_ViewEntry> createState() => _ViewEntryState();
+}
+
+class _ViewEntryState extends State<_ViewEntry> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final rowRadius = BorderRadius.circular(AppRadius.control);
+    final selected = widget.selected;
     return Semantics(
       button: true,
       selected: selected,
-      label: count == null ? label : '$label, $count',
+      label: widget.count == null
+          ? widget.label
+          : '${widget.label}, ${widget.count}',
       child: Tooltip(
-        message: label,
+        message: widget.label,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
-          child: Material(
-            color: selected
-                ? colorScheme.primary.withValues(alpha: 0.10)
-                : Colors.transparent,
-            borderRadius: rowRadius,
-            child: InkWell(
-              borderRadius: rowRadius,
-              hoverColor: colorScheme.surfaceContainerHigh,
-              onTap: onTap,
-              child: SizedBox(
-                height: 38,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Row(
-                    children: [
-                      Icon(
-                        icon,
-                        size: 18,
-                        color: selected
-                            ? colorScheme.primary
-                            : colorScheme.onSurfaceVariant,
+          child: AnimatedScale(
+            scale: _pressed ? 0.985 : 1.0,
+            duration: AppMotion.stateChange,
+            curve: Curves.easeOut,
+            child: AnimatedContainer(
+              duration: AppMotion.stateChange,
+              curve: Curves.easeOut,
+              decoration: BoxDecoration(
+                color: selected
+                    ? colorScheme.primary.withValues(alpha: 0.10)
+                    : Colors.transparent,
+                borderRadius: rowRadius,
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: rowRadius,
+                  hoverColor: colorScheme.surfaceContainerHigh,
+                  splashColor: colorScheme.primary.withValues(alpha: 0.10),
+                  highlightColor: colorScheme.onSurface.withValues(alpha: 0.07),
+                  onHighlightChanged: (value) {
+                    if (_pressed != value) setState(() => _pressed = value);
+                  },
+                  onTap: widget.onTap,
+                  child: SizedBox(
+                    height: 38,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        children: [
+                          Icon(
+                            widget.icon,
+                            size: 18,
+                            color: selected
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: ExcludeSemantics(
+                              child: Text(
+                                widget.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textTheme.bodyMedium?.copyWith(
+                                  fontWeight: selected ? FontWeight.w600 : null,
+                                  color: selected ? colorScheme.primary : null,
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (widget.badge != null) ...[
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 6,
+                                vertical: 1,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colorScheme.error,
+                                borderRadius: BorderRadius.circular(
+                                  AppRadius.full,
+                                ),
+                              ),
+                              child: Text(
+                                widget.badge.toString(),
+                                style: context.textTheme.labelSmall?.copyWith(
+                                  color: colorScheme.onError,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                          if (widget.count != null)
+                            ExcludeSemantics(
+                              child: Text(
+                                widget.count.toString(),
+                                style: context.textTheme.labelMedium?.copyWith(
+                                  color: selected
+                                      ? colorScheme.primary
+                                      : colorScheme.onSurfaceVariant,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ExcludeSemantics(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.textTheme.bodyMedium?.copyWith(
-                              fontWeight: selected ? FontWeight.w600 : null,
-                              color: selected ? colorScheme.primary : null,
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (badge != null) ...[
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 1,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colorScheme.error,
-                            borderRadius: BorderRadius.circular(AppRadius.full),
-                          ),
-                          child: Text(
-                            badge.toString(),
-                            style: context.textTheme.labelSmall?.copyWith(
-                              color: colorScheme.onError,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                      if (count != null)
-                        ExcludeSemantics(
-                          child: Text(
-                            count.toString(),
-                            style: context.textTheme.labelMedium?.copyWith(
-                              color: selected
-                                  ? colorScheme.primary
-                                  : colorScheme.onSurfaceVariant,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                    ],
+                    ),
                   ),
                 ),
               ),

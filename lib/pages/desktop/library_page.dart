@@ -353,8 +353,9 @@ class LibraryState extends State<LibraryPage> {
     // The embedded favorites page keeps its own state per folder so scroll
     // positions survive switching between folders.
     final token = favoritesFolderToken;
+    final Widget page;
     if (token != null) {
-      return FavoritesPage(
+      page = FavoritesPage(
         key: PageStorageKey('library_fav_$token'),
         embedded: true,
         folder: token,
@@ -365,25 +366,48 @@ class LibraryState extends State<LibraryPage> {
         onComicTap: _previewComic,
         onComicDoubleTap: _previewAndOpenComic,
       );
+    } else {
+      page = KeyedSubtree(
+        key: ValueKey(view),
+        child: switch (view) {
+          LibraryView.history => HistoryPage(
+            embedded: true,
+            selectedComic: selected,
+            onComicTap: _previewComic,
+            onComicDoubleTap: _previewAndOpenComic,
+          ),
+          LibraryView.local => LocalComicsPage(
+            embedded: true,
+            selectedComic: selected,
+            onComicTap: _previewComic,
+            onComicDoubleTap: _previewAndOpenComic,
+          ),
+          LibraryView.imageFavorites => const ImageFavoritesPage(
+            embedded: true,
+          ),
+          _ => const SizedBox.shrink(),
+        },
+      );
     }
-    return KeyedSubtree(
-      key: ValueKey(view),
-      child: switch (view) {
-        LibraryView.history => HistoryPage(
-          embedded: true,
-          selectedComic: selected,
-          onComicTap: _previewComic,
-          onComicDoubleTap: _previewAndOpenComic,
+    // Fade between views so switching folders/quick views feels smooth
+    // instead of snapping while the new list is built.
+    return AnimatedSwitcher(
+      duration: AppMotion.enter,
+      reverseDuration: AppMotion.exit,
+      switchInCurve: Curves.easeOut,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) =>
+          FadeTransition(opacity: animation, child: child),
+      layoutBuilder: (currentChild, previousChildren) => Stack(
+        fit: StackFit.expand,
+        children: [...previousChildren, if (currentChild != null) currentChild],
+      ),
+      child: KeyedSubtree(
+        key: ValueKey(
+          'library_middle_${view.name}_${token ?? ''}_${isNetworkView ? 1 : 0}',
         ),
-        LibraryView.local => LocalComicsPage(
-          embedded: true,
-          selectedComic: selected,
-          onComicTap: _previewComic,
-          onComicDoubleTap: _previewAndOpenComic,
-        ),
-        LibraryView.imageFavorites => const ImageFavoritesPage(embedded: true),
-        _ => const SizedBox.shrink(),
-      },
+        child: page,
+      ),
     );
   }
 

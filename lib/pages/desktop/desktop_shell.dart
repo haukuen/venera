@@ -321,17 +321,20 @@ class DesktopShellState extends State<DesktopShell> {
               builder: (context, _) => _buildTitleBar(context, tabs),
             ),
             Expanded(
-              child: Stack(
-                fit: StackFit.expand,
+              // IndexedStack keeps every visited tab laid out and only paints
+              // the selected one, so switching tabs does not trigger a full
+              // layout/paint of the incoming page on the click frame.
+              child: IndexedStack(
+                index: _currentTab,
+                sizing: StackFit.expand,
                 children: [
                   for (var i = 0; i < _tabCount; i++)
                     if (_visitedTabs.contains(i))
-                      Offstage(
-                        offstage: i != _currentTab,
-                        child: TickerMode(
-                          enabled: i == _currentTab,
-                          child: ExcludeFocus(
-                            excluding: i != _currentTab,
+                      TickerMode(
+                        enabled: i == _currentTab,
+                        child: ExcludeFocus(
+                          excluding: i != _currentTab,
+                          child: RepaintBoundary(
                             child: HeroControllerScope(
                               controller:
                                   MaterialApp.createMaterialHeroController(),
@@ -607,7 +610,7 @@ class DesktopShellState extends State<DesktopShell> {
   }
 }
 
-class _PillTab extends StatelessWidget {
+class _PillTab extends StatefulWidget {
   const _PillTab({
     required this.label,
     required this.selected,
@@ -623,65 +626,85 @@ class _PillTab extends StatelessWidget {
   final int? badge;
 
   @override
+  State<_PillTab> createState() => _PillTabState();
+}
+
+class _PillTabState extends State<_PillTab> {
+  bool _pressed = false;
+
+  @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final pillRadius = BorderRadius.circular(AppRadius.full);
+    final selected = widget.selected;
     return Semantics(
       button: true,
       selected: selected,
       child: Tooltip(
-        message: shortcut == null ? label : '$label ($shortcut)',
+        message: widget.shortcut == null
+            ? widget.label
+            : '${widget.label} (${widget.shortcut})',
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 1),
-          child: AnimatedContainer(
+          child: AnimatedScale(
+            scale: _pressed ? 0.96 : 1.0,
             duration: AppMotion.stateChange,
             curve: Curves.easeOut,
-            decoration: BoxDecoration(
-              color: selected
-                  ? colorScheme.surfaceContainerLowest
-                  : Colors.transparent,
-              borderRadius: pillRadius,
-              boxShadow: selected
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.08),
-                        blurRadius: 4,
-                        offset: const Offset(0, 1),
-                      ),
-                    ]
-                  : null,
-            ),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
+            child: AnimatedContainer(
+              duration: AppMotion.stateChange,
+              curve: Curves.easeOut,
+              decoration: BoxDecoration(
+                color: selected
+                    ? colorScheme.surfaceContainerLowest
+                    : Colors.transparent,
                 borderRadius: pillRadius,
-                hoverColor: colorScheme.onSurface.withValues(alpha: 0.06),
-                focusColor: colorScheme.primary.withValues(alpha: 0.12),
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        label,
-                        style: context.textTheme.labelLarge?.copyWith(
-                          color: selected
-                              ? colorScheme.onSurface
-                              : colorScheme.onSurfaceVariant,
-                          fontWeight: selected
-                              ? FontWeight.w600
-                              : FontWeight.w500,
+                boxShadow: selected
+                    ? [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.10),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
                         ),
-                      ),
-                      if (badge != null) ...[
-                        const SizedBox(width: 6),
-                        _Badge(count: badge!),
+                      ]
+                    : null,
+              ),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: pillRadius,
+                  hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
+                  focusColor: colorScheme.primary.withValues(alpha: 0.14),
+                  splashColor: colorScheme.primary.withValues(alpha: 0.12),
+                  highlightColor: colorScheme.onSurface.withValues(alpha: 0.08),
+                  onHighlightChanged: (value) {
+                    if (_pressed != value) setState(() => _pressed = value);
+                  },
+                  onTap: widget.onTap,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          widget.label,
+                          style: context.textTheme.labelLarge?.copyWith(
+                            color: selected
+                                ? colorScheme.onSurface
+                                : colorScheme.onSurfaceVariant,
+                            fontWeight: selected
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                          ),
+                        ),
+                        if (widget.badge != null) ...[
+                          const SizedBox(width: 6),
+                          _Badge(count: widget.badge!),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
