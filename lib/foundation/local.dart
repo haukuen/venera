@@ -638,14 +638,11 @@ class LocalManager with ChangeNotifier {
         c.comicType.value,
       ]);
     }
-    var shouldRemovedDirs = <Directory>[];
+    var shouldRemovedDirs = <String>[];
     for (var chapter in chapters) {
-      var dir = Directory(
+      shouldRemovedDirs.add(
         FilePath.join(c.baseDir, getChapterDirectoryName(chapter)),
       );
-      if (dir.existsSync()) {
-        shouldRemovedDirs.add(dir);
-      }
     }
     if (shouldRemovedDirs.isNotEmpty) {
       _deleteDirectories(shouldRemovedDirs);
@@ -662,15 +659,12 @@ class LocalManager with ChangeNotifier {
       return;
     }
 
-    var shouldRemovedDirs = <Directory>[];
+    var shouldRemovedDirs = <String>[];
     _db.execute('BEGIN TRANSACTION;');
     try {
       for (var c in comics) {
         if (removeFileOnDisk) {
-          var dir = Directory(FilePath.join(path, c.directory));
-          if (dir.existsSync()) {
-            shouldRemovedDirs.add(dir);
-          }
+          shouldRemovedDirs.add(FilePath.join(path, c.directory));
         }
         _db.execute('DELETE FROM comics WHERE id = ? AND comic_type = ?;', [
           c.id,
@@ -699,18 +693,34 @@ class LocalManager with ChangeNotifier {
   }
 
   /// Deletes the directories in a separate isolate to avoid blocking the UI thread.
-  static void _deleteDirectories(List<Directory> directories) {
+  ///
+  /// Takes paths instead of [Directory] objects: on Android a [Directory] under
+  /// `overrideIO` may be an `AndroidDirectory` backed by a SAF descriptor that
+  /// is ref-counted on the Kotlin side. Sending such an object to another
+  /// isolate copies the descriptor number, but the original is still attached to
+  /// a `Finalizer` on the main isolate; once it is collected the handle is
+  /// released and the copy fails with "Directory descriptor is invalid".
+  /// Rebuilding the [Directory] inside the worker keeps the descriptor's owner
+  /// and its user in the same isolate. Close #166.
+  static void _deleteDirectories(List<String> paths) {
     Isolate.run(() async {
       await SAFTaskWorker().init();
-      for (var dir in directories) {
+      for (var path in paths) {
         try {
+          var dir = overrideIO(() => Directory(path));
           if (dir.existsSync()) {
             await dir.delete(recursive: true);
           }
         } catch (e) {
-          continue;
+          Log.error("LocalManager", "Failed to delete directory $path", e);
         }
       }
+    }).catchError((e, s) {
+      Log.error(
+        "LocalManager",
+        "Failed to run directory deletion isolate: $e",
+        s,
+      );
     });
   }
 
