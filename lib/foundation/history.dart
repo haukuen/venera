@@ -372,13 +372,38 @@ class HistoryManager with ChangeNotifier {
     final cutoff = DateTime.now()
         .subtract(Duration(days: retentionDays))
         .millisecondsSinceEpoch;
-    _db.execute(
+    final expired = _db.select(
       """
-      delete from history
+      select id, type from history
       where time < ?;
     """,
       [cutoff],
     );
+    if (expired.isNotEmpty) {
+      final favorites = LocalFavoritesManager();
+      _db.execute('BEGIN TRANSACTION;');
+      try {
+        for (final row in expired) {
+          final id = row["id"] as String;
+          final type = ComicType(row["type"] as int);
+          // Keep reading progress for favorited comics.
+          if (favorites.isExist(id, type)) {
+            continue;
+          }
+          _db.execute(
+            """
+            delete from history
+            where id == ? and type == ?;
+          """,
+            [id, type.value],
+          );
+        }
+        _db.execute('COMMIT;');
+      } catch (e) {
+        _db.execute('ROLLBACK;');
+        rethrow;
+      }
+    }
     _deleteRevision++;
     updateCache();
     notifyListeners();

@@ -62,8 +62,8 @@ Future<void> initAppForTest() async {
   // Several pages read these as non-null lists; their shipped default is null.
   appdata.settings['searchSources'] = <String>[];
   appdata.settings['quickFavorite'] = 'No';
-  await HistoryManager().init();
   await LocalFavoritesManager().init();
+  await HistoryManager().init();
   // LocalManager().init() is skipped by default: it awaits ComicSourceManager,
   // which spins up the JS engine isolate and cannot run in the test VM.
   await ReadLaterManager().init();
