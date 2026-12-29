@@ -301,14 +301,6 @@ class DesktopShellState extends State<DesktopShell> {
             _handleSearchShortcut,
         const SingleActivator(LogicalKeyboardKey.comma, control: true):
             openSettings,
-        const SingleActivator(LogicalKeyboardKey.digit1, control: true): () =>
-            setTab(0),
-        const SingleActivator(LogicalKeyboardKey.digit2, control: true): () =>
-            setTab(1),
-        const SingleActivator(LogicalKeyboardKey.digit3, control: true): () =>
-            setTab(2),
-        const SingleActivator(LogicalKeyboardKey.digit4, control: true): () =>
-            setTab(3),
         const SingleActivator(LogicalKeyboardKey.f11): toggleFullScreen,
       },
       child: Focus(
@@ -483,7 +475,6 @@ class DesktopShellState extends State<DesktopShell> {
               for (var i = 0; i < tabs.length; i++)
                 _PillTab(
                   label: tabs[i].label.tl,
-                  shortcut: 'Ctrl+${i + 1}',
                   selected: i == _currentTab,
                   badge: i == 3 && _sourceUpdates > 0 ? _sourceUpdates : null,
                   onTap: () => setTab(i),
@@ -615,12 +606,10 @@ class _PillTab extends StatefulWidget {
     required this.label,
     required this.selected,
     required this.onTap,
-    this.shortcut,
     this.badge,
   });
 
   final String label;
-  final String? shortcut;
   final bool selected;
   final VoidCallback onTap;
   final int? badge;
@@ -640,71 +629,66 @@ class _PillTabState extends State<_PillTab> {
     return Semantics(
       button: true,
       selected: selected,
-      child: Tooltip(
-        message: widget.shortcut == null
-            ? widget.label
-            : '${widget.label} (${widget.shortcut})',
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 1),
-          child: AnimatedScale(
-            scale: _pressed ? 0.96 : 1.0,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 1),
+        child: AnimatedScale(
+          scale: _pressed ? 0.96 : 1.0,
+          duration: AppMotion.stateChange,
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
             duration: AppMotion.stateChange,
             curve: Curves.easeOut,
-            child: AnimatedContainer(
-              duration: AppMotion.stateChange,
-              curve: Curves.easeOut,
-              decoration: BoxDecoration(
-                color: selected
-                    ? colorScheme.surfaceContainerLowest
-                    : Colors.transparent,
+            decoration: BoxDecoration(
+              color: selected
+                  ? colorScheme.surfaceContainerLowest
+                  : Colors.transparent,
+              borderRadius: pillRadius,
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.10),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
                 borderRadius: pillRadius,
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.10),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
+                hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
+                focusColor: colorScheme.primary.withValues(alpha: 0.14),
+                splashColor: colorScheme.primary.withValues(alpha: 0.12),
+                highlightColor: colorScheme.onSurface.withValues(alpha: 0.08),
+                onHighlightChanged: (value) {
+                  if (_pressed != value) setState(() => _pressed = value);
+                },
+                onTap: widget.onTap,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.label,
+                        style: context.textTheme.labelLarge?.copyWith(
+                          color: selected
+                              ? colorScheme.onSurface
+                              : colorScheme.onSurfaceVariant,
+                          fontWeight: selected
+                              ? FontWeight.w600
+                              : FontWeight.w500,
                         ),
-                      ]
-                    : null,
-              ),
-              child: Material(
-                color: Colors.transparent,
-                child: InkWell(
-                  borderRadius: pillRadius,
-                  hoverColor: colorScheme.onSurface.withValues(alpha: 0.08),
-                  focusColor: colorScheme.primary.withValues(alpha: 0.14),
-                  splashColor: colorScheme.primary.withValues(alpha: 0.12),
-                  highlightColor: colorScheme.onSurface.withValues(alpha: 0.08),
-                  onHighlightChanged: (value) {
-                    if (_pressed != value) setState(() => _pressed = value);
-                  },
-                  onTap: widget.onTap,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          widget.label,
-                          style: context.textTheme.labelLarge?.copyWith(
-                            color: selected
-                                ? colorScheme.onSurface
-                                : colorScheme.onSurfaceVariant,
-                            fontWeight: selected
-                                ? FontWeight.w600
-                                : FontWeight.w500,
-                          ),
-                        ),
-                        if (widget.badge != null) ...[
-                          const SizedBox(width: 6),
-                          _Badge(count: widget.badge!),
-                        ],
+                      ),
+                      if (widget.badge != null) ...[
+                        const SizedBox(width: 6),
+                        _Badge(count: widget.badge!),
                       ],
-                    ),
+                    ],
                   ),
                 ),
               ),
