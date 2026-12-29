@@ -33,8 +33,14 @@ import '../support/app_test_harness.dart';
 const _kTransparentPng =
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
+/// A real 1x1 PNG written to disk in [setUpAll] and referenced through a
+/// `file://` URL. Cover images then resolve by reading the file directly, so
+/// the tests never reach the `rhttp` network stack — which is not initialised
+/// in the test VM and would otherwise fail image loading.
+String _coverUrl = '';
+
 Comic _comic(String id) =>
-    Comic(id, '', 'Title $id', null, null, '', 'test', null, null);
+    Comic(id, _coverUrl, 'Title $id', null, null, '', 'test', null, null);
 
 ThemeData _theme() =>
     AppTheme.build(primary: Colors.blue, brightness: Brightness.light);
@@ -59,6 +65,10 @@ Widget _tileHost(Widget tile) => MaterialApp(
 void main() {
   setUpAll(() async {
     await initLocalManagerForTest();
+    final dir = Directory.systemTemp.createTempSync('venera_desktop_cover');
+    final file = File('${dir.path}/cover.png');
+    file.writeAsBytesSync(base64Decode(_kTransparentPng));
+    _coverUrl = 'file://${file.path.replaceAll('\\', '/')}';
   });
 
   group('DesktopShell.tabFromInitialPage', () {
@@ -232,7 +242,7 @@ void main() {
           id: 'fav-1',
           name: 'Fav One',
           author: '',
-          coverPath: '',
+          coverPath: _coverUrl,
           type: const ComicType(0),
           tags: const [],
         ),
@@ -285,7 +295,7 @@ void main() {
           id: 'fav-2',
           name: 'Fav Two',
           author: '',
-          coverPath: '',
+          coverPath: _coverUrl,
           type: const ComicType(0),
           tags: const [],
         ),
