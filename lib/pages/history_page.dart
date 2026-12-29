@@ -8,29 +8,11 @@ import 'package:venera/pages/comic_details_page/comic_page.dart';
 import 'package:venera/utils/translations.dart';
 
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({
-    this.embedded = false,
-    this.onComicTap,
-    this.onComicDoubleTap,
-    this.selectedComic,
-    super.key,
-  });
+  const HistoryPage({this.embedded = false, super.key});
 
   /// Hosted in a shell that supplies its own navigation (the desktop
   /// library): the normal-mode back button is not drawn.
   final bool embedded;
-
-  /// Intercepts a tap on a history tile outside multi-select mode. Return
-  /// `true` to consume it; `false`/`null` falls through to opening the
-  /// details page. The desktop library uses this to preview instead.
-  final bool Function(Comic comic)? onComicTap;
-
-  /// Double-tap on a history tile. Consumed the same way as [onComicTap];
-  /// otherwise the default open runs. This is the desktop "open" gesture.
-  final bool Function(Comic comic)? onComicDoubleTap;
-
-  /// The tile drawn with the selection outline (quick-preview target).
-  final Comic? selectedComic;
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -247,7 +229,7 @@ class _HistoryPageState extends State<HistoryPage> {
           listenToManagers: false,
           comics: items,
           selections: selectedComics,
-          selectedComic: widget.selectedComic,
+          desktop: widget.embedded,
           onLongPressed: null,
           onTap: multiSelectMode
               ? (c, heroID) {
@@ -262,16 +244,7 @@ class _HistoryPageState extends State<HistoryPage> {
                     }
                   });
                 }
-              : (c, heroID) {
-                  if (widget.onComicTap?.call(c) == true) return;
-                  _openDetails(c, heroID);
-                },
-          onDoubleTap: multiSelectMode
-              ? null
-              : (c, heroID) {
-                  if (widget.onComicDoubleTap?.call(c) == true) return;
-                  _openDetails(c, heroID);
-                },
+              : (c, heroID) => _openDetails(c, heroID),
           badgeBuilder: (c) {
             return ComicSource.find(c.sourceKey)?.name;
           },

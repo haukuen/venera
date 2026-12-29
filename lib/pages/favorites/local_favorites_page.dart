@@ -706,7 +706,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
           SliverGridComics(
             comics: displayComics,
             selections: selectedComics,
-            selectedComic: favPage.widget.selectedComic,
+            desktop: favPage.widget.embedded,
             menuBuilder: (c) {
               return [
                 if (!isAllFolder)
@@ -793,11 +793,6 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                 });
                 return;
               }
-              // Desktop library: a single tap only selects/previews. The
-              // double tap below is the "open" gesture.
-              if (favPage.widget.onComicTap?.call(c) == true) {
-                return;
-              }
               if (appdata.settings["onClickFavorite"] == "viewDetail") {
                 App.mainNavigatorKey?.currentContext?.to(
                   () => ComicPage(
@@ -814,32 +809,6 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                 );
               }
             },
-            // Only register double-tap when a host intercepts single taps
-            // (the desktop library). On mobile a double-tap recognizer
-            // would delay every single tap by the double-tap timeout.
-            onDoubleTap: multiSelectMode || favPage.widget.onComicTap == null
-                ? null
-                : (c, heroID) {
-                    if (favPage.widget.onComicDoubleTap?.call(c) == true) {
-                      return;
-                    }
-                    if (appdata.settings["onClickFavorite"] == "viewDetail") {
-                      App.mainNavigatorKey?.currentContext?.to(
-                        () => ComicPage(
-                          id: c.id,
-                          sourceKey: c.sourceKey,
-                          cover: c.cover,
-                          title: c.title,
-                          heroID: heroID,
-                        ),
-                      );
-                    } else {
-                      App.mainNavigatorKey?.currentContext?.to(
-                        () =>
-                            ReaderWithLoading(id: c.id, sourceKey: c.sourceKey),
-                      );
-                    }
-                  },
             onLongPressed: (c, heroID) {
               setState(() {
                 var item = c as FavoriteItem;

@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_reorderable_grid_view/widgets/reorderable_builder.dart';
@@ -43,10 +42,6 @@ class FavoritesPage extends StatefulWidget {
     this.folder,
     this.isNetwork = false,
     this.onFolderChanged,
-    this.onComicTap,
-    this.onComicDoubleTap,
-    this.selectedComic,
-    this.selectedComicListenable,
     super.key,
   });
 
@@ -64,22 +59,6 @@ class FavoritesPage extends StatefulWidget {
   /// Embedded mode: called when this page wants to change folder (rename or
   /// delete a local folder). The host updates its state and rebuilds.
   final void Function(bool isNetwork, String? folder)? onFolderChanged;
-
-  /// Intercepts a tap on a comic tile in the normal (non-multi-select) mode.
-  /// Return `true` to consume it; `false`/`null` falls through to the default
-  /// open behaviour driven by the `onClickFavorite` setting.
-  final bool Function(Comic comic)? onComicTap;
-
-  /// Double-tap on a comic tile. When `onComicTap` is set this is the
-  /// "open" gesture; falls through to the default when it returns false.
-  final bool Function(Comic comic)? onComicDoubleTap;
-
-  /// The tile drawn with the selection outline (quick-preview target).
-  final Comic? selectedComic;
-
-  /// Embedded mode: live selection for routes that can outlive the host's
-  /// rebuild (e.g. a network sub-folder pushed on the tab navigator).
-  final ValueListenable<Comic?>? selectedComicListenable;
 
   @override
   State<FavoritesPage> createState() => _FavoritesPageState();
@@ -259,10 +238,6 @@ class _FavoritesPageState extends State<FavoritesPage> {
           favoriteData,
           key: PageStorageKey("network_$folder"),
           embedded: widget.embedded,
-          selectedComic: widget.selectedComic,
-          selectedComicListenable: widget.selectedComicListenable,
-          onComicTap: widget.onComicTap,
-          onComicDoubleTap: widget.onComicDoubleTap,
         );
       }
     }

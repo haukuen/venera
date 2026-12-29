@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venera/components/components.dart';
+import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/app_theme.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
@@ -55,16 +56,6 @@ Widget _tileHost(Widget tile) => MaterialApp(
   ),
 );
 
-Iterable<Border> _primaryBorders(WidgetTester tester) {
-  final scheme = Theme.of(tester.element(find.byType(ComicTile))).colorScheme;
-  return tester
-      .widgetList<Container>(find.byType(Container))
-      .where((c) => c.decoration is BoxDecoration)
-      .map((c) => (c.decoration! as BoxDecoration).border)
-      .whereType<Border>()
-      .where((b) => b.top.color == scheme.primary);
-}
-
 void main() {
   setUpAll(() async {
     await initLocalManagerForTest();
@@ -105,7 +96,7 @@ void main() {
     }
 
     testWidgets(
-      'shows the side bar and keeps the preview hidden until selected',
+      'shows the side bar and the comic grid without a preview pane',
       (tester) async {
         await pumpLibrary(tester, const Size(1400, 900));
 
@@ -114,111 +105,120 @@ void main() {
         expect(find.text('All Favorites'), findsWidgets);
         expect(find.text('History'), findsOneWidget);
         expect(find.text('Local'), findsOneWidget);
-        // The preview opens on a comic click, so nothing is shown at first.
+        expect(find.text('Quick preview'), findsNothing);
         expect(find.text('Select a comic to preview'), findsNothing);
         expect(
           find.byTooltip('Click to preview · Double-click to open'),
-          findsOneWidget,
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
         await _settle(tester);
       },
     );
 
-    testWidgets('hides the preview pane when the grid would be too narrow', (
-      tester,
-    ) async {
+    testWidgets('lays out compact windows without overflow', (tester) async {
       await pumpLibrary(tester, const Size(900, 700));
 
       expect(find.text('All Favorites'), findsWidgets);
-      expect(find.text('Select a comic to preview'), findsNothing);
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
   });
 
-  group('ComicTile desktop selection', () {
-    testWidgets('draws no outline when not selected', (tester) async {
-      await tester.pumpWidget(_tileHost(ComicTile(comic: _comic('1'))));
-      await tester.pump();
-      expect(_primaryBorders(tester), isEmpty);
-      await _settle(tester);
-    });
-
-    testWidgets('draws a primary outline when selected', (tester) async {
-      await tester.pumpWidget(
-        _tileHost(ComicTile(comic: _comic('1'), selected: true)),
-      );
-      await tester.pump();
-      expect(_primaryBorders(tester), isNotEmpty);
-      await _settle(tester);
-    });
-
-    testWidgets('a single tap only previews; the double tap opens', (
+  group('ComicTile desktop card', () {
+    testWidgets('a single tap fires immediately without a double-tap delay', (
       tester,
     ) async {
       var taps = 0;
-      var doubleTaps = 0;
       await tester.pumpWidget(
         _tileHost(
-          ComicTile(
-            comic: _comic('1'),
-            onTap: () => taps++,
-            onDoubleTap: () => doubleTaps++,
-          ),
+          ComicTile(comic: _comic('1'), desktop: true, onTap: () => taps++),
         ),
       );
       await tester.pump();
 
-      // A single tap previews immediately instead of waiting for the
-      // double-tap timeout.
       await tester.tap(find.byType(ComicTile));
       await tester.pump();
       expect(taps, 1);
-      expect(doubleTaps, 0);
+      // No pending double-tap timer should remain.
       await tester.pump(const Duration(milliseconds: 400));
+      expect(taps, 1);
+      await _settle(tester);
+    });
 
-      // Two quick taps: the first previews, the second opens.
-      taps = 0;
-      await tester.tap(find.byType(ComicTile));
-      await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.byType(ComicTile));
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(taps, 1, reason: 'only the first click of the pair previews');
-      expect(doubleTaps, 1);
+    testWidgets('uses the desktop card style regardless of display setting', (
+      tester,
+    ) async {
+      final previous = appdata.settings['comicDisplayMode'];
+      addTearDown(() => appdata.settings['comicDisplayMode'] = previous);
+      appdata.settings['comicDisplayMode'] = 'detailed';
+
+      await tester.pumpWidget(
+        _tileHost(
+          SizedBox(
+            width: 200,
+            height: 300,
+            child: ComicTile(comic: _comic('1'), desktop: true),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('1'), findsOneWidget);
+      expect(tester.takeException(), isNull);
       await _settle(tester);
     });
   });
 
-  group('SliverGridComics selection plumbing', () {
-    testWidgets('marks only the selectedComic tile', (tester) async {
+  group('SliverGridComics desktop grid', () {
+    testWidgets('uses desktop tiles and dispatches a single tap', (
+      tester,
+    ) async {
       final a = _comic('a');
       final b = _comic('b');
+      Comic? tapped;
+      tester.view.physicalSize = const Size(1000, 700);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(
         MaterialApp(
           theme: _theme(),
           home: Scaffold(
             body: CustomScrollView(
               slivers: [
-                SliverGridComics(comics: [a, b], selectedComic: b),
+                SliverGridComics(
+                  comics: [a, b],
+                  desktop: true,
+                  onTap: (c, heroID) => tapped = c,
+                ),
               ],
             ),
           ),
         ),
       );
       await tester.pump();
+      final grid = tester.widget<SliverGridComics>(
+        find.byType(SliverGridComics),
+      );
+      expect(grid.desktop, isTrue);
       final tiles = tester
           .widgetList<ComicTile>(find.byType(ComicTile))
           .toList();
       expect(tiles.length, 2);
-      expect(tiles[0].selected, isFalse);
-      expect(tiles[1].selected, isTrue);
+      expect(tiles.every((tile) => tile.desktop), isTrue);
+      expect(
+        tester.getSize(find.byType(ComicTile).first).width,
+        lessThanOrEqualTo(211),
+      );
+
+      await tester.tap(find.byType(ComicTile).first);
+      await tester.pump();
+      expect(tapped, isNotNull);
       await _settle(tester);
     });
   });
 
   group('FavoritesPage embedded mode', () {
-    testWidgets('forwards a tap to onComicTap and does not open', (
+    testWidgets('embedded mode uses desktop tiles and opens on a single tap', (
       tester,
     ) async {
       // Seed one favorite so the grid has a tile to tap.
@@ -238,19 +238,16 @@ void main() {
         ),
       );
 
-      Comic? tapped;
+      final navigatorKey = GlobalKey<NavigatorState>();
+      App.mainNavigatorKey = navigatorKey;
+      addTearDown(() => App.mainNavigatorKey = null);
+
       await tester.pumpWidget(
         MaterialApp(
           theme: _theme(),
-          home: Scaffold(
-            body: FavoritesPage(
-              embedded: true,
-              folder: kLocalAllFolderLabel,
-              onComicTap: (c) {
-                tapped = c;
-                return true;
-              },
-            ),
+          navigatorKey: navigatorKey,
+          home: const Scaffold(
+            body: FavoritesPage(embedded: true, folder: kLocalAllFolderLabel),
           ),
         ),
       );
@@ -259,26 +256,23 @@ void main() {
 
       final scope = tester.state<NavigatorState>(find.byType(Navigator));
       expect(scope.canPop(), isFalse, reason: 'nothing pushed yet');
+      expect(
+        tester.widget<SliverGridComics>(find.byType(SliverGridComics)).desktop,
+        isTrue,
+      );
 
       await tester.tap(find.byType(ComicTile).first);
       await tester.pump(const Duration(milliseconds: 400));
       await tester.pump(const Duration(milliseconds: 500));
 
-      expect(tapped, isNotNull);
-      expect(scope.canPop(), isFalse, reason: 'a single tap must not navigate');
-      expect(
-        tester
-            .widget<SliverGridComics>(find.byType(SliverGridComics))
-            .onDoubleTap,
-        isNotNull,
-      );
+      expect(scope.canPop(), isTrue, reason: 'a single tap opens details');
 
       manager.deleteComicWithId('smoke', 'fav-1', const ComicType(0));
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });
 
-    testWidgets('does not register double-tap outside the desktop library', (
+    testWidgets('non-embedded favorites keeps the default grid style', (
       tester,
     ) async {
       final manager = LocalFavoritesManager();
@@ -313,12 +307,9 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      // A double-tap recognizer would delay every single tap on mobile.
       expect(
-        tester
-            .widget<SliverGridComics>(find.byType(SliverGridComics))
-            .onDoubleTap,
-        isNull,
+        tester.widget<SliverGridComics>(find.byType(SliverGridComics)).desktop,
+        isFalse,
       );
 
       manager.deleteComicWithId('smoke', 'fav-2', const ComicType(0));
@@ -328,61 +319,57 @@ void main() {
   });
 
   group('NetworkFavoritePage desktop hooks', () {
-    testWidgets('embedded mode previews instead of opening and hides Folders', (
-      tester,
-    ) async {
-      final comic = _comic('net-1');
-      final data = FavoriteData(
-        key: 'test-source',
-        title: 'Net Fav',
-        multiFolder: false,
-        loadComic: (page, [folder]) => Future.value(Res([comic])),
-        loadNext: null,
-      );
-      Comic? tapped;
-      tester.view.physicalSize = const Size(700, 700);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+    testWidgets(
+      'embedded mode hides Folders, uses desktop tiles and opens on tap',
+      (tester) async {
+        final comic = _comic('net-1');
+        final data = FavoriteData(
+          key: 'test-source',
+          title: 'Net Fav',
+          multiFolder: false,
+          loadComic: (page, [folder]) => Future.value(Res([comic])),
+          loadNext: null,
+        );
+        final navigatorKey = GlobalKey<NavigatorState>();
+        App.mainNavigatorKey = navigatorKey;
+        addTearDown(() => App.mainNavigatorKey = null);
+        tester.view.physicalSize = const Size(700, 700);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
 
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: _theme(),
-          home: Scaffold(
-            body: NetworkFavoritePage(
-              data,
-              embedded: true,
-              selectedComic: comic,
-              onComicTap: (c) {
-                tapped = c;
-                return true;
-              },
-            ),
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: _theme(),
+            navigatorKey: navigatorKey,
+            home: Scaffold(body: NetworkFavoritePage(data, embedded: true)),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
 
-      // The narrow-window Folders drawer button is hidden when embedded.
-      expect(find.byTooltip('Folders'), findsNothing);
-      expect(find.byType(ComicTile), findsWidgets);
-      expect(
-        tester.widgetList<ComicTile>(find.byType(ComicTile)).first.selected,
-        isTrue,
-      );
+        // The narrow-window Folders drawer button is hidden when embedded.
+        expect(find.byTooltip('Folders'), findsNothing);
+        expect(find.byType(ComicTile), findsWidgets);
+        expect(
+          tester
+              .widget<SliverGridComics>(find.byType(SliverGridComics))
+              .desktop,
+          isTrue,
+        );
+        final scope = tester.state<NavigatorState>(find.byType(Navigator));
+        expect(scope.canPop(), isFalse);
 
-      await tester.tap(find.byType(ComicTile).first);
-      await tester.pump(const Duration(milliseconds: 400));
-      expect(tapped?.id, comic.id);
-      expect(tester.takeException(), isNull);
-      await _settle(tester);
-    });
+        await tester.tap(find.byType(ComicTile).first);
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(scope.canPop(), isTrue, reason: 'a single tap opens details');
+        expect(tester.takeException(), isNull);
+        await _settle(tester);
+      },
+    );
   });
 
   group('HistoryPage desktop hooks', () {
-    testWidgets('forwards a single tap to onComicTap and does not open', (
-      tester,
-    ) async {
+    testWidgets('embedded mode uses desktop tiles', (tester) async {
       // A History tile loads its cover through HistoryImageProvider, which
       // resolves a local comic for the cover file when the source is local.
       final dir = Directory.systemTemp.createTempSync('venera_hist_test');
@@ -428,33 +415,24 @@ void main() {
         }),
       );
 
-      Comic? tapped;
       await tester.pumpWidget(
         MaterialApp(
           theme: _theme(),
-          home: Scaffold(
-            body: HistoryPage(
-              embedded: true,
-              onComicTap: (c) {
-                tapped = c;
-                return true;
-              },
-            ),
-          ),
+          home: const Scaffold(body: HistoryPage(embedded: true)),
         ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      final scope = tester.state<NavigatorState>(find.byType(Navigator));
       expect(find.byType(ComicTile), findsWidgets);
-
-      await tester.tap(find.byType(ComicTile).first);
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump(const Duration(milliseconds: 500));
-
-      expect(tapped, isNotNull);
-      expect(scope.canPop(), isFalse, reason: 'a single tap must not navigate');
+      expect(
+        tester.widget<SliverGridComics>(find.byType(SliverGridComics)).desktop,
+        isTrue,
+      );
+      expect(
+        tester.widgetList<ComicTile>(find.byType(ComicTile)).first.desktop,
+        isTrue,
+      );
 
       HistoryManager().remove('hist-1', const ComicType(0));
       LocalManager().deleteComic(local, false);
@@ -464,9 +442,7 @@ void main() {
   });
 
   group('LocalComicsPage desktop hooks', () {
-    testWidgets('forwards a single tap to onComicTap and does not open', (
-      tester,
-    ) async {
+    testWidgets('embedded mode uses desktop tiles', (tester) async {
       final local = LocalComic(
         id: 'local-1',
         title: 'Local One',
@@ -481,33 +457,24 @@ void main() {
       );
       await LocalManager().add(local);
 
-      Comic? tapped;
       await tester.pumpWidget(
         MaterialApp(
           theme: _theme(),
-          home: Scaffold(
-            body: LocalComicsPage(
-              embedded: true,
-              onComicTap: (c) {
-                tapped = c;
-                return true;
-              },
-            ),
-          ),
+          home: const Scaffold(body: LocalComicsPage(embedded: true)),
         ),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
 
-      final scope = tester.state<NavigatorState>(find.byType(Navigator));
       expect(find.byType(ComicTile), findsWidgets);
-
-      await tester.tap(find.byType(ComicTile).first);
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump(const Duration(milliseconds: 500));
-
-      expect(tapped, isNotNull);
-      expect(scope.canPop(), isFalse, reason: 'a single tap must not navigate');
+      expect(
+        tester.widget<SliverGridComics>(find.byType(SliverGridComics)).desktop,
+        isTrue,
+      );
+      expect(
+        tester.widgetList<ComicTile>(find.byType(ComicTile)).first.desktop,
+        isTrue,
+      );
 
       LocalManager().deleteComic(local, false);
       expect(tester.takeException(), isNull);
@@ -739,7 +706,7 @@ void main() {
     });
   });
 
-  group('Library quick preview', () {
+  group('Library page', () {
     testWidgets('fresh profile shows all favorites instead of Unselected', (
       tester,
     ) async {
@@ -764,202 +731,6 @@ void main() {
 
       expect(find.text('Unselected'), findsNothing);
       expect(find.text('All Favorites'), findsWidgets);
-      expect(tester.takeException(), isNull);
-      await _settle(tester);
-    });
-
-    testWidgets('shows chapter count and inline chapter entries', (
-      tester,
-    ) async {
-      final manager = LocalFavoritesManager();
-      if (!manager.existsFolder('preview-smoke')) {
-        manager.createFolder('preview-smoke');
-      }
-      final local = LocalComic(
-        id: 'preview-1',
-        title: 'Preview Comic',
-        subtitle: '',
-        tags: const ['Fantasy'],
-        directory: 'preview-1',
-        chapters: const ComicChapters({
-          'c1': 'Chapter One',
-          'c2': 'Chapter Two',
-          'c3': 'Chapter Three',
-        }),
-        cover: '',
-        comicType: ComicType.local,
-        downloadedChapters: const [],
-        createdAt: DateTime(2024, 1, 1),
-      );
-      await LocalManager().add(local);
-      manager.addComic(
-        'preview-smoke',
-        FavoriteItem(
-          id: 'preview-1',
-          name: 'Preview Comic',
-          author: '',
-          coverPath: '',
-          type: ComicType.local,
-          tags: const ['Fantasy'],
-        ),
-      );
-      appdata.implicitData['favoriteFolder'] = {
-        'name': kLocalAllFolderLabel,
-        'isNetwork': false,
-      };
-
-      tester.view.physicalSize = const Size(1400, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: _theme(),
-          home: const Scaffold(body: LibraryPage()),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      final tileSizeBefore = tester.getSize(find.byType(ComicTile).first);
-      await tester.tap(find.byType(ComicTile).first);
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump(const Duration(milliseconds: 100));
-      // Opening the preview must not resize the grid tiles underneath.
-      expect(tester.getSize(find.byType(ComicTile).first), tileSizeBefore);
-
-      expect(find.text('3 chapters'), findsOneWidget);
-      expect(find.text('Start'), findsOneWidget);
-      expect(find.text('Not started'), findsOneWidget);
-      // Every chapter is listed below the primary button.
-      expect(find.text('Chapter One'), findsOneWidget);
-      expect(find.text('Chapter Two'), findsOneWidget);
-      expect(find.text('Chapter Three'), findsOneWidget);
-      // Tags come before the chapter list so a long list cannot hide them.
-      expect(find.text('Tags'), findsOneWidget);
-      expect(find.text('Fantasy'), findsWidgets);
-      expect(
-        tester.getTopLeft(find.text('Tags')).dy,
-        lessThan(tester.getTopLeft(find.text('Chapters')).dy),
-      );
-
-      // Clicking the same comic again closes the preview pane (after its
-      // slide-out animation finishes).
-      await tester.tap(find.byType(ComicTile).first);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump();
-      expect(find.text('3 chapters'), findsNothing);
-      expect(find.text('Chapters'), findsNothing);
-
-      // Clicking it again opens the preview.
-      await tester.tap(find.byType(ComicTile).first);
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump();
-      expect(find.text('3 chapters'), findsOneWidget);
-
-      manager.deleteComicWithId('preview-smoke', 'preview-1', ComicType.local);
-      LocalManager().deleteComic(local, false);
-      expect(tester.takeException(), isNull);
-      await _settle(tester);
-    });
-
-    testWidgets('maps grouped history progress to the flat chapter list', (
-      tester,
-    ) async {
-      final manager = LocalFavoritesManager();
-      if (!manager.existsFolder('grouped-smoke')) {
-        manager.createFolder('grouped-smoke');
-      }
-      const chapters = ComicChapters.grouped({
-        'Season 1': {
-          'g1c1': 'Chapter One',
-          'g1c2': 'Chapter Two',
-          'g1c3': 'Chapter Three',
-        },
-        'Season 2': {'g2c1': 'Chapter Four', 'g2c2': 'Chapter Five'},
-      });
-      final local = LocalComic(
-        id: 'grouped-1',
-        title: 'Grouped Comic',
-        subtitle: '',
-        tags: const [],
-        directory: 'grouped-1',
-        chapters: chapters,
-        cover: '',
-        comicType: ComicType.local,
-        downloadedChapters: const [],
-        createdAt: DateTime(2024, 1, 1),
-      );
-      await LocalManager().add(local);
-      manager.addComic(
-        'grouped-smoke',
-        FavoriteItem(
-          id: 'grouped-1',
-          name: 'Grouped Comic',
-          author: '',
-          coverPath: '',
-          type: ComicType.local,
-          tags: const [],
-        ),
-      );
-      // Reading Season 2, first chapter: group-relative ep=1, flat ep=4.
-      HistoryManager().addHistory(
-        History.fromMap({
-          'type': 0,
-          'time': DateTime.now().millisecondsSinceEpoch,
-          'title': 'Grouped Comic',
-          'subtitle': '',
-          'cover': '',
-          'ep': 1,
-          'page': 1,
-          'id': 'grouped-1',
-          'readEpisode': <String>['2-1'],
-          'max_page': 10,
-          'chapter_group': 2,
-        }),
-      );
-      appdata.implicitData['favoriteFolder'] = {
-        'name': kLocalAllFolderLabel,
-        'isNetwork': false,
-      };
-
-      tester.view.physicalSize = const Size(1400, 900);
-      tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: _theme(),
-          home: const Scaffold(body: LibraryPage()),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 100));
-
-      await tester.tap(find.byType(ComicTile).first);
-      await tester.pump(const Duration(milliseconds: 400));
-      await tester.pump(const Duration(milliseconds: 100));
-
-      expect(find.text('Continue Chapter 4'), findsOneWidget);
-      expect(find.text('4 / 5'), findsOneWidget);
-      expect(
-        find.descendant(
-          of: find.widgetWithText(InkWell, 'Chapter Four'),
-          matching: find.byIcon(Icons.play_arrow),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.widgetWithText(InkWell, 'Chapter Five'),
-          matching: find.byIcon(Icons.play_arrow),
-        ),
-        findsNothing,
-      );
-
-      HistoryManager().remove('grouped-1', ComicType.local);
-      manager.deleteComicWithId('grouped-smoke', 'grouped-1', ComicType.local);
-      LocalManager().deleteComic(local, false);
       expect(tester.takeException(), isNull);
       await _settle(tester);
     });

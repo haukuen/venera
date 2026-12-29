@@ -65,88 +65,27 @@ Future<bool> _deleteComic(
   return result;
 }
 
-void _openNetworkComicDetails(Comic c, int heroID) {
-  App.mainNavigatorKey?.currentContext?.to(
-    () => ComicPage(
-      id: c.id,
-      sourceKey: c.sourceKey,
-      cover: c.cover,
-      title: c.title,
-      heroID: heroID,
-    ),
-  );
-}
-
-void Function(Comic, int)? _networkTapHandler(bool Function(Comic)? intercept) {
-  if (intercept == null) return null;
-  return (c, heroID) {
-    if (intercept(c)) return;
-    _openNetworkComicDetails(c, heroID);
-  };
-}
-
 class NetworkFavoritePage extends StatelessWidget {
-  const NetworkFavoritePage(
-    this.data, {
-    super.key,
-    this.embedded = false,
-    this.selectedComic,
-    this.selectedComicListenable,
-    this.onComicTap,
-    this.onComicDoubleTap,
-  });
+  const NetworkFavoritePage(this.data, {super.key, this.embedded = false});
 
   final FavoriteData data;
 
   final bool embedded;
-
-  final Comic? selectedComic;
-
-  final ValueListenable<Comic?>? selectedComicListenable;
-
-  final bool Function(Comic)? onComicTap;
-
-  final bool Function(Comic)? onComicDoubleTap;
 
   @override
   Widget build(BuildContext context) {
     return data.multiFolder
-        ? _MultiFolderFavoritesPage(
-            data,
-            embedded: embedded,
-            selectedComic: selectedComic,
-            selectedComicListenable: selectedComicListenable,
-            onComicTap: onComicTap,
-            onComicDoubleTap: onComicDoubleTap,
-          )
-        : _NormalFavoritePage(
-            data,
-            embedded: embedded,
-            selectedComic: selectedComic,
-            onComicTap: onComicTap,
-            onComicDoubleTap: onComicDoubleTap,
-          );
+        ? _MultiFolderFavoritesPage(data, embedded: embedded)
+        : _NormalFavoritePage(data, embedded: embedded);
   }
 }
 
 class _NormalFavoritePage extends StatefulWidget {
-  const _NormalFavoritePage(
-    this.data, {
-    this.embedded = false,
-    this.selectedComic,
-    this.onComicTap,
-    this.onComicDoubleTap,
-  });
+  const _NormalFavoritePage(this.data, {this.embedded = false});
 
   final FavoriteData data;
 
   final bool embedded;
-
-  final Comic? selectedComic;
-
-  final bool Function(Comic)? onComicTap;
-
-  final bool Function(Comic)? onComicDoubleTap;
 
   @override
   State<_NormalFavoritePage> createState() => _NormalFavoritePageState();
@@ -167,9 +106,7 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
         !widget.embedded && context.width <= _kTwoPanelChangeWidth;
     return ComicList(
       key: comicListKey,
-      selectedComic: widget.selectedComic,
-      onComicTap: _networkTapHandler(widget.onComicTap),
-      onComicDoubleTap: _networkTapHandler(widget.onComicDoubleTap),
+      desktop: widget.embedded,
       leadingSliver: SliverAppbar(
         style: context.width < changePoint
             ? AppbarStyle.shadow
@@ -264,26 +201,11 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
 }
 
 class _MultiFolderFavoritesPage extends StatefulWidget {
-  const _MultiFolderFavoritesPage(
-    this.data, {
-    this.embedded = false,
-    this.selectedComic,
-    this.selectedComicListenable,
-    this.onComicTap,
-    this.onComicDoubleTap,
-  });
+  const _MultiFolderFavoritesPage(this.data, {this.embedded = false});
 
   final FavoriteData data;
 
   final bool embedded;
-
-  final Comic? selectedComic;
-
-  final ValueListenable<Comic?>? selectedComicListenable;
-
-  final bool Function(Comic)? onComicTap;
-
-  final bool Function(Comic)? onComicDoubleTap;
 
   @override
   State<_MultiFolderFavoritesPage> createState() =>
@@ -319,16 +241,7 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
 
   void openFolder(String key, String title) {
     context.to(
-      () => _FavoriteFolder(
-        widget.data,
-        key,
-        title,
-        embedded: widget.embedded,
-        selectedComic: widget.selectedComic,
-        selectedComicListenable: widget.selectedComicListenable,
-        onComicTap: widget.onComicTap,
-        onComicDoubleTap: widget.onComicDoubleTap,
-      ),
+      () => _FavoriteFolder(widget.data, key, title, embedded: widget.embedded),
     );
   }
 
@@ -648,10 +561,6 @@ class _FavoriteFolder extends StatelessWidget {
     this.folderID,
     this.title, {
     this.embedded = false,
-    this.selectedComic,
-    this.selectedComicListenable,
-    this.onComicTap,
-    this.onComicDoubleTap,
   });
 
   final FavoriteData data;
@@ -662,35 +571,14 @@ class _FavoriteFolder extends StatelessWidget {
 
   final bool embedded;
 
-  final Comic? selectedComic;
-
-  final ValueListenable<Comic?>? selectedComicListenable;
-
-  final bool Function(Comic)? onComicTap;
-
-  final bool Function(Comic)? onComicDoubleTap;
-
   final comicListKey = GlobalKey<ComicListState>();
 
   @override
   Widget build(BuildContext context) {
-    final listenable = selectedComicListenable;
-    if (listenable == null) {
-      return _buildList(selectedComic);
-    }
-    return ValueListenableBuilder<Comic?>(
-      valueListenable: listenable,
-      builder: (context, selected, _) => _buildList(selected),
-    );
-  }
-
-  Widget _buildList(Comic? selected) {
     return ComicList(
       key: comicListKey,
       enablePageStorage: true,
-      selectedComic: selected,
-      onComicTap: _networkTapHandler(onComicTap),
-      onComicDoubleTap: _networkTapHandler(onComicDoubleTap),
+      desktop: embedded,
       leadingSliver: SliverAppbar(
         title: Text(title),
         actions: [
