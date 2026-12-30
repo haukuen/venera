@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:venera/foundation/app.dart';
+import 'package:venera/foundation/app_theme.dart';
 
 const double _kBackGestureWidth = 20.0;
 const int _kMaxDroppedSwipePageForwardAnimationTime = 800;
@@ -61,6 +62,8 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
   @override
   Duration get transitionDuration => App.isIOS
       ? const Duration(milliseconds: 300)
+      : App.isDesktop
+      ? AppMotion.desktopPage
       : const Duration(milliseconds: 450);
 
   @override
@@ -124,6 +127,9 @@ mixin _AppRouteTransitionMixin<T> on PageRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
+    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
+      return child;
+    }
     PageTransitionsBuilder builder;
     if (App.isAndroid) {
       builder = PredictiveBackPageTransitionsBuilder();

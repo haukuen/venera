@@ -6,6 +6,7 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
+import 'package:venera/foundation/favorites.dart';
 import 'package:venera/foundation/history.dart';
 
 class _TestPathProviderPlatform extends PathProviderPlatform {
@@ -76,6 +77,11 @@ void main() {
       manager.close();
     }
     HistoryManager.cache = null;
+    final favorites = LocalFavoritesManager.cache;
+    if (favorites != null && favorites.isInitialized) {
+      favorites.close();
+    }
+    LocalFavoritesManager.cache = null;
     if (tempDir.existsSync()) {
       tempDir.deleteSync(recursive: true);
     }
@@ -242,6 +248,69 @@ void main() {
         expect(identical(latest, inMemory), isTrue);
       },
     );
+  });
+
+  group('HistoryManager.clearExpiredHistory', () {
+    test('keeps expired progress for favorited comics only', () async {
+      final favorites = LocalFavoritesManager();
+      await favorites.init();
+      favorites.createFolder('Default');
+      final typeA = ComicType.fromKey('source_a');
+      final typeB = ComicType.fromKey('source_b');
+      expect(
+        favorites.addComic(
+          'Default',
+          FavoriteItem(
+            id: 'fav',
+            name: 'Fav',
+            coverPath: '',
+            author: '',
+            type: typeA,
+            tags: const [],
+          ),
+        ),
+        isTrue,
+      );
+      expect(favorites.isExist('fav', typeA), isTrue);
+
+      final old = DateTime.now().subtract(const Duration(days: 30));
+      manager.addHistory(
+        _makeHistory(
+          id: 'fav',
+          type: typeA,
+          ep: 3,
+          page: 12,
+          readChapters: {'1', '2'},
+          time: old,
+        ),
+      );
+      manager.addHistory(
+        _makeHistory(id: 'fav', type: typeB, ep: 2, page: 5, time: old),
+      );
+      manager.addHistory(
+        _makeHistory(id: 'other', type: typeA, ep: 1, page: 2, time: old),
+      );
+      manager.addHistory(
+        _makeHistory(
+          id: 'recent',
+          type: typeA,
+          ep: 1,
+          page: 1,
+          time: DateTime.now(),
+        ),
+      );
+
+      manager.clearExpiredHistory(7);
+
+      final kept = manager.find('fav', typeA);
+      expect(kept, isNotNull);
+      expect(kept!.ep, 3);
+      expect(kept.page, 12);
+      expect(kept.readEpisode, {'1', '2'});
+      expect(manager.find('fav', typeB), isNull);
+      expect(manager.find('other', typeA), isNull);
+      expect(manager.find('recent', typeA), isNotNull);
+    });
   });
 
   group('HistoryManager.deleteRevision', () {

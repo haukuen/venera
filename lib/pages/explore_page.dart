@@ -67,13 +67,13 @@ class _ExplorePageState extends State<ExplorePage>
     pages = pages.where((e) => all.contains(e)).toList();
     controller = TabController(length: pages.length, vsync: this);
     appdata.settings.addListener(onSettingsChanged);
-    NaviPane.of(context).addNaviItemTapListener(onNaviItemTapped);
+    NaviPane.maybeOf(context)?.addNaviItemTapListener(onNaviItemTapped);
     super.initState();
   }
 
   @override
   void didChangeDependencies() {
-    naviPane = NaviPane.of(context);
+    naviPane = NaviPane.maybeOf(context);
     super.didChangeDependencies();
   }
 

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/pages/categories_page.dart';
+import 'package:venera/pages/desktop/desktop_shell.dart';
 import 'package:venera/pages/search_page.dart';
 import 'package:venera/pages/settings/settings_page.dart';
 import 'package:venera/utils/translations.dart';
@@ -55,6 +56,11 @@ class _MainPageState extends State<MainPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Windows uses the top-tab shell; everyone else keeps the adaptive
+    // NaviPane (bottom bar / side rail). See DesktopShell.isSupported.
+    if (DesktopShell.isSupported) {
+      return const DesktopShellHost();
+    }
     return NaviPane(
       initialPage: index,
       observer: _observer,

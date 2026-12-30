@@ -66,22 +66,26 @@ Future<bool> _deleteComic(
 }
 
 class NetworkFavoritePage extends StatelessWidget {
-  const NetworkFavoritePage(this.data, {super.key});
+  const NetworkFavoritePage(this.data, {super.key, this.embedded = false});
 
   final FavoriteData data;
+
+  final bool embedded;
 
   @override
   Widget build(BuildContext context) {
     return data.multiFolder
-        ? _MultiFolderFavoritesPage(data)
-        : _NormalFavoritePage(data);
+        ? _MultiFolderFavoritesPage(data, embedded: embedded)
+        : _NormalFavoritePage(data, embedded: embedded);
   }
 }
 
 class _NormalFavoritePage extends StatefulWidget {
-  const _NormalFavoritePage(this.data);
+  const _NormalFavoritePage(this.data, {this.embedded = false});
 
   final FavoriteData data;
+
+  final bool embedded;
 
   @override
   State<_NormalFavoritePage> createState() => _NormalFavoritePageState();
@@ -98,26 +102,31 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
 
   @override
   Widget build(BuildContext context) {
+    final showFoldersButton =
+        !widget.embedded && context.width <= _kTwoPanelChangeWidth;
     return ComicList(
       key: comicListKey,
+      desktop: widget.embedded,
       leadingSliver: SliverAppbar(
         style: context.width < changePoint
             ? AppbarStyle.shadow
             : AppbarStyle.blur,
-        leading: Tooltip(
-          message: "Folders".tl,
-          child: context.width <= _kTwoPanelChangeWidth
-              ? IconButton(
+        leading: showFoldersButton
+            ? Tooltip(
+                message: "Folders".tl,
+                child: IconButton(
                   icon: const Icon(Icons.menu),
                   color: context.colorScheme.primary,
                   onPressed: showFolders,
-                )
-              : null,
-        ),
-        title: GestureDetector(
-          onTap: context.width < _kTwoPanelChangeWidth ? showFolders : null,
-          child: Text(widget.data.title),
-        ),
+                ),
+              )
+            : null,
+        title: widget.embedded
+            ? const SizedBox.shrink()
+            : GestureDetector(
+                onTap: showFoldersButton ? showFolders : null,
+                child: Text(widget.data.title),
+              ),
         actions: [
           Tooltip(
             message: "Refresh".tl,
@@ -144,20 +153,20 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
         ],
       ),
       errorLeading: Appbar(
-        leading: Tooltip(
-          message: "Folders".tl,
-          child: context.width <= _kTwoPanelChangeWidth
-              ? IconButton(
+        leading: showFoldersButton
+            ? Tooltip(
+                message: "Folders".tl,
+                child: IconButton(
                   icon: const Icon(Icons.menu),
                   color: context.colorScheme.primary,
                   onPressed: context
                       .findAncestorStateOfType<_FavoritesPageState>()!
                       .showFolderSelector,
-                )
-              : null,
-        ),
+                ),
+              )
+            : null,
         title: GestureDetector(
-          onTap: context.width < _kTwoPanelChangeWidth ? showFolders : null,
+          onTap: showFoldersButton ? showFolders : null,
           child: Text(widget.data.title),
         ),
       ),
@@ -192,9 +201,11 @@ class _NormalFavoritePageState extends State<_NormalFavoritePage> {
 }
 
 class _MultiFolderFavoritesPage extends StatefulWidget {
-  const _MultiFolderFavoritesPage(this.data);
+  const _MultiFolderFavoritesPage(this.data, {this.embedded = false});
 
   final FavoriteData data;
+
+  final bool embedded;
 
   @override
   State<_MultiFolderFavoritesPage> createState() =>
@@ -229,44 +240,48 @@ class _MultiFolderFavoritesPageState extends State<_MultiFolderFavoritesPage> {
   }
 
   void openFolder(String key, String title) {
-    context.to(() => _FavoriteFolder(widget.data, key, title));
+    context.to(
+      () => _FavoriteFolder(widget.data, key, title, embedded: widget.embedded),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final showFoldersButton =
+        !widget.embedded && context.width <= _kTwoPanelChangeWidth;
     var sliverAppBar = SliverAppbar(
       style: context.width < changePoint
           ? AppbarStyle.shadow
           : AppbarStyle.blur,
-      leading: Tooltip(
-        message: "Folders".tl,
-        child: context.width <= _kTwoPanelChangeWidth
-            ? IconButton(
+      leading: showFoldersButton
+          ? Tooltip(
+              message: "Folders".tl,
+              child: IconButton(
                 icon: const Icon(Icons.menu),
                 color: context.colorScheme.primary,
                 onPressed: showFolders,
-              )
-            : null,
-      ),
+              ),
+            )
+          : null,
       title: GestureDetector(
-        onTap: context.width < _kTwoPanelChangeWidth ? showFolders : null,
+        onTap: showFoldersButton ? showFolders : null,
         child: Text(widget.data.title),
       ),
     );
 
     var appBar = Appbar(
-      leading: Tooltip(
-        message: "Folders".tl,
-        child: context.width <= _kTwoPanelChangeWidth
-            ? IconButton(
+      leading: showFoldersButton
+          ? Tooltip(
+              message: "Folders".tl,
+              child: IconButton(
                 icon: const Icon(Icons.menu),
                 color: context.colorScheme.primary,
                 onPressed: showFolders,
-              )
-            : null,
-      ),
+              ),
+            )
+          : null,
       title: GestureDetector(
-        onTap: context.width < _kTwoPanelChangeWidth ? showFolders : null,
+        onTap: showFoldersButton ? showFolders : null,
         child: Text(widget.data.title),
       ),
     );
@@ -541,13 +556,20 @@ class _CreateFolderDialogState extends State<_CreateFolderDialog> {
 }
 
 class _FavoriteFolder extends StatelessWidget {
-  _FavoriteFolder(this.data, this.folderID, this.title);
+  _FavoriteFolder(
+    this.data,
+    this.folderID,
+    this.title, {
+    this.embedded = false,
+  });
 
   final FavoriteData data;
 
   final String folderID;
 
   final String title;
+
+  final bool embedded;
 
   final comicListKey = GlobalKey<ComicListState>();
 
@@ -556,6 +578,7 @@ class _FavoriteFolder extends StatelessWidget {
     return ComicList(
       key: comicListKey,
       enablePageStorage: true,
+      desktop: embedded,
       leadingSliver: SliverAppbar(
         title: Text(title),
         actions: [

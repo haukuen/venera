@@ -187,6 +187,48 @@ void main() {
     });
   }
 
+  testWidgets('context menu width hugs its entries', (tester) async {
+    var clicked = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildTheme(Brightness.light),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () => showMenuX(context, const Offset(100, 100), [
+                  MenuEntry(
+                    icon: Icons.cloud_upload_outlined,
+                    text: 'Upload',
+                    onClick: () => clicked = true,
+                  ),
+                  MenuEntry(
+                    icon: Icons.cloud_download_outlined,
+                    text: 'Download',
+                    onClick: () {},
+                  ),
+                ]),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Upload'), findsOneWidget);
+    final width = tester.getSize(find.byType(PopoverSurface)).width;
+    expect(width, greaterThanOrEqualTo(112));
+    expect(width, lessThan(200));
+
+    await tester.tap(find.text('Upload'));
+    await tester.pumpAndSettle();
+    expect(clicked, isTrue);
+  });
+
   testWidgets('CustomSlider builds a valid semantics node', (tester) async {
     // A node that advertises increase/decrease must declare its target value,
     // or Flutter throws while flushing the semantics tree. This also covers

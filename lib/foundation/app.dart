@@ -97,10 +97,14 @@ class _App {
   Future<void> initComponents() async {
     await Future.wait([
       data.init(),
-      history.init(),
-      favorites.init(),
       local.init(),
       readLater.init(),
+      // Favorites must finish initializing before history cleanup runs,
+      // since expired history of favorited comics is kept.
+      () async {
+        await favorites.init();
+        await history.init();
+      }(),
     ]);
   }
 

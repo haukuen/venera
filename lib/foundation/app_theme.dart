@@ -9,7 +9,10 @@ abstract final class AppSpace {
   static const double sm = 8;
   static const double md = 12;
   static const double lg = 16;
+  static const double lg20 = 20;
   static const double xl = 24;
+  static const double pageMargin = 24;
+  static const double section = 32;
 }
 
 /// Unified border radius tokens, following the Material 3 shape scale.
@@ -18,8 +21,11 @@ abstract final class AppSpace {
 abstract final class AppRadius {
   static const double sm = 4;
   static const double md = 8;
+  static const double control = 10;
   static const double lg = 12;
+  static const double card = 14;
   static const double xl = 16;
+  static const double panel = 18;
   static const double xxl = 28;
   static const double full = 999;
 }
@@ -29,8 +35,20 @@ abstract final class AppRadius {
 ///
 /// Use these instead of hardcoded Durations and ad-hoc Curves.
 abstract final class AppMotion {
+  /// State changes (selection, hover, chips): 120ms ease-out.
+  static const Duration stateChange = Duration(milliseconds: 120);
+
   /// Small components (chips, buttons): 50-200ms. short4 = 200ms.
   static const Duration short = Duration(milliseconds: 200);
+
+  /// Surfaces entering the screen: 220ms.
+  static const Duration enter = Duration(milliseconds: 220);
+
+  /// Surfaces leaving the screen: 150ms.
+  static const Duration exit = Duration(milliseconds: 150);
+
+  /// Page pushes on desktop: 240ms (snappier than the mobile 450ms).
+  static const Duration desktopPage = Duration(milliseconds: 240);
 
   /// Medium components (sheet, FAB): 250-400ms. medium2 = 300ms.
   static const Duration medium = Duration(milliseconds: 300);

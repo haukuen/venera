@@ -7,7 +7,12 @@ import 'reader/reader.dart';
 /// 打开本地漫画阅读器的 UI 逻辑。
 /// LocalComic 模型不依赖 Reader 页面，跳转由 UI 层完成。
 extension LocalComicReader on LocalComic {
-  void read() {
+  /// Opens the reader.
+  ///
+  /// [chapter] is a 1-based flat chapter index (the same index the reader and
+  /// history use). When null, reading resumes from history, or from the first
+  /// downloaded chapter, as before.
+  void read({int? chapter}) {
     var history = HistoryManager().find(id, comicType);
     int? firstDownloadedChapter;
     int? firstDownloadedChapterGroup;
@@ -36,15 +41,18 @@ extension LocalComicReader on LocalComic {
         }
       }
     }
+    final hasExplicitChapter = chapter != null;
     App.rootContext.to(
       () => Reader(
         type: comicType,
         cid: id,
         name: title,
         chapters: chapters,
-        initialChapter: history?.ep ?? firstDownloadedChapter,
-        initialPage: history?.page,
-        initialChapterGroup: history?.group ?? firstDownloadedChapterGroup,
+        initialChapter: chapter ?? (history?.ep ?? firstDownloadedChapter),
+        initialPage: hasExplicitChapter ? 1 : history?.page,
+        initialChapterGroup: hasExplicitChapter
+            ? null
+            : (history?.group ?? firstDownloadedChapterGroup),
         history: history ?? History.fromModel(model: this, ep: 0, page: 0),
         author: subtitle,
         tags: tags,

@@ -37,7 +37,28 @@ const _kLeftBarWidth = 256.0;
 const _kTwoPanelChangeWidth = changePointTwoPane;
 
 class FavoritesPage extends StatefulWidget {
-  const FavoritesPage({super.key});
+  const FavoritesPage({
+    this.embedded = false,
+    this.folder,
+    this.isNetwork = false,
+    this.onFolderChanged,
+    super.key,
+  });
+
+  /// Hosted inside another shell (the desktop library) that supplies its own
+  /// folder navigation. The built-in left bar is not drawn and the body fills
+  /// the whole width.
+  final bool embedded;
+
+  /// Embedded mode: the folder to show. The host owns the selected folder and
+  /// persistence; this page never reads or writes `implicitData` when embedded.
+  final String? folder;
+
+  final bool isNetwork;
+
+  /// Embedded mode: called when this page wants to change folder (rename or
+  /// delete a local folder). The host updates its state and rebuilds.
+  final void Function(bool isNetwork, String? folder)? onFolderChanged;
 
   @override
   State<FavoritesPage> createState() => _FavoritesPageState();
@@ -51,6 +72,17 @@ class _FavoritesPageState extends State<FavoritesPage> {
   FolderList? folderList;
 
   void setFolder(bool isNetwork, String? folder) {
+    if (widget.embedded) {
+      if (widget.onFolderChanged != null) {
+        widget.onFolderChanged!(isNetwork, folder);
+      } else {
+        setState(() {
+          this.isNetwork = isNetwork;
+          this.folder = folder;
+        });
+      }
+      return;
+    }
     setState(() {
       this.isNetwork = isNetwork;
       this.folder = folder;
@@ -65,22 +97,44 @@ class _FavoritesPageState extends State<FavoritesPage> {
 
   @override
   void initState() {
-    var data = appdata.implicitData['favoriteFolder'];
-    if (data != null) {
-      folder = data['name'];
-      isNetwork = data['isNetwork'] ?? false;
+    if (widget.embedded) {
+      folder = widget.folder;
+      isNetwork = widget.isNetwork;
+    } else {
+      var data = appdata.implicitData['favoriteFolder'];
+      if (data != null) {
+        folder = data['name'];
+        isNetwork = data['isNetwork'] ?? false;
+      }
     }
     if (folder != null &&
         !isNetwork &&
         folder != _localAllFolderLabel &&
         !LocalFavoritesManager().existsFolder(folder!)) {
-      folder = null;
+      folder = widget.embedded ? _localAllFolderLabel : null;
     }
     super.initState();
   }
 
   @override
+  void didUpdateWidget(covariant FavoritesPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.embedded &&
+        (widget.folder != oldWidget.folder ||
+            widget.isNetwork != oldWidget.isNetwork)) {
+      folder = widget.folder;
+      isNetwork = widget.isNetwork;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return IconTheme(
+        data: IconThemeData(color: Theme.of(context).colorScheme.secondary),
+        child: buildBody(),
+      );
+    }
     return IconTheme(
       data: IconThemeData(color: Theme.of(context).colorScheme.secondary),
       child: Stack(
@@ -183,6 +237,7 @@ class _FavoritesPageState extends State<FavoritesPage> {
         return NetworkFavoritePage(
           favoriteData,
           key: PageStorageKey("network_$folder"),
+          embedded: widget.embedded,
         );
       }
     }

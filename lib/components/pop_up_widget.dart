@@ -1,9 +1,16 @@
 part of 'components.dart';
 
 class PopUpWidget<T> extends PopupRoute<T> {
-  PopUpWidget(this.widget);
+  PopUpWidget(this.widget, {this.width = 500, this.maxHeightFactor = 0.9});
 
   final Widget widget;
+
+  /// Popup width when the window is wider than 500. Wide popups (e.g. the
+  /// desktop settings dialog) pass a larger value.
+  final double width;
+
+  /// Fraction of the window height the popup may occupy.
+  final double maxHeightFactor;
 
   @override
   Color? get barrierColor => Colors.black54;
@@ -20,8 +27,12 @@ class PopUpWidget<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) {
-    var height = MediaQuery.of(context).size.height * 0.9;
-    bool showPopUp = MediaQuery.of(context).size.width > 500;
+    final window = MediaQuery.of(context).size;
+    var height = window.height * maxHeightFactor;
+    bool showPopUp = window.width > 500;
+    // Never exceed the window: a 960-wide settings dialog on a 900-wide
+    // window would otherwise be clipped on both sides.
+    var popupWidth = math.min(width, window.width - 32);
     Widget body = PopupIndicatorWidget(
       child: Container(
         decoration: showPopUp
@@ -39,7 +50,7 @@ class PopUpWidget<T> extends PopupRoute<T> {
               )
             : null,
         clipBehavior: showPopUp ? Clip.antiAlias : Clip.none,
-        width: showPopUp ? 500 : double.infinity,
+        width: showPopUp ? popupWidth : double.infinity,
         height: showPopUp ? height : double.infinity,
         child: ClipRect(
           child: Navigator(
@@ -98,11 +109,16 @@ class PopupIndicatorWidget extends InheritedWidget {
   }
 }
 
-Future<T> showPopUpWidget<T>(BuildContext context, Widget widget) async {
+Future<T> showPopUpWidget<T>(
+  BuildContext context,
+  Widget widget, {
+  double width = 500,
+  double maxHeightFactor = 0.9,
+}) async {
   return await Navigator.of(
     context,
     rootNavigator: true,
-  ).push(PopUpWidget(widget));
+  ).push(PopUpWidget(widget, width: width, maxHeightFactor: maxHeightFactor));
 }
 
 class PopUpWidgetScaffold extends StatefulWidget {

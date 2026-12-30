@@ -1,6 +1,10 @@
 part of 'favorites_page.dart';
 
-const _localAllFolderLabel = '^_^[%local_all%]^_^';
+/// Folder token meaning "every local favorite across folders". Public so the
+/// desktop library can pass it to the embedded favorites page.
+const kLocalAllFolderLabel = '^_^[%local_all%]^_^';
+
+const _localAllFolderLabel = kLocalAllFolderLabel;
 
 /// If the number of comics in a folder exceeds this limit, it will be
 /// fetched asynchronously.
@@ -325,7 +329,9 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                 : AppbarStyle.blur,
             leading: Tooltip(
               message: "Folders".tl,
-              child: context.width <= _kTwoPanelChangeWidth
+              child:
+                  !favPage.widget.embedded &&
+                      context.width <= _kTwoPanelChangeWidth
                   ? IconButton(
                       icon: const Icon(Icons.menu),
                       color: context.colorScheme.primary,
@@ -333,12 +339,14 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                     )
                   : const SizedBox(),
             ),
-            title: GestureDetector(
-              onTap: context.width < _kTwoPanelChangeWidth
-                  ? favPage.showFolderSelector
-                  : null,
-              child: Text(title),
-            ),
+            title: favPage.widget.embedded
+                ? const SizedBox.shrink()
+                : GestureDetector(
+                    onTap: context.width < _kTwoPanelChangeWidth
+                        ? favPage.showFolderSelector
+                        : null,
+                    child: Text(title),
+                  ),
             actions: [
               if (networkSource != null && !isAllFolder)
                 Tooltip(
@@ -698,6 +706,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
           SliverGridComics(
             comics: displayComics,
             selections: selectedComics,
+            desktop: favPage.widget.embedded,
             menuBuilder: (c) {
               return [
                 if (!isAllFolder)
@@ -782,7 +791,9 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                   }
                   lastSelectedComic = c;
                 });
-              } else if (appdata.settings["onClickFavorite"] == "viewDetail") {
+                return;
+              }
+              if (appdata.settings["onClickFavorite"] == "viewDetail") {
                 App.mainNavigatorKey?.currentContext?.to(
                   () => ComicPage(
                     id: c.id,

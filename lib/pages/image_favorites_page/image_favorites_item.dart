@@ -61,9 +61,8 @@ class _ImageFavoritesItemState extends State<_ImageFavoritesItem> {
 
   void onLongPress() {
     var renderBox = context.findRenderObject() as RenderBox;
-    var size = renderBox.size;
     var location = renderBox.localToGlobal(
-      Offset((size.width - 242) / 2, size.height / 2),
+      Offset(8, renderBox.size.height / 2),
     );
     showMenu(location, context);
   }

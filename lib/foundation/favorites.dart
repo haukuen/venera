@@ -286,7 +286,13 @@ class LocalFavoritesManager with ChangeNotifier {
     } else {
       appdata.settings['followUpdatesFolder'] = null;
     }
-    initCounts();
+    for (var folder in folderNames) {
+      counts[folder] = count(folder);
+    }
+    // Load synchronously so isExist() is accurate as soon as init completes
+    // (e.g. when history cleanup runs during app startup).
+    _hashedIds = await _initHashedIds(folderNames, _dbPath);
+    notifyListeners();
     isInitialized = true;
   }
 

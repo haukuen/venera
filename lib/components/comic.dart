@@ -1,6 +1,9 @@
 part of 'components.dart';
 
-ImageProvider? _findImageProvider(Comic comic) {
+/// The right image provider for a comic of any kind (local, history,
+/// network-cached). Public so pages outside components can build covers the
+/// same way [ComicTile] does.
+ImageProvider? findComicImageProvider(Comic comic) {
   ImageProvider image;
   if (comic is LocalComic) {
     image = LocalComicImageProvider(comic);
@@ -47,6 +50,7 @@ class _TapScaleBuilderState extends State<_TapScaleBuilder> {
 
   @override
   Widget build(BuildContext context) {
+    final hasTap = widget.onTap != null;
     return GestureDetector(
       onTapDown: (_) => setState(() => _pressed = true),
       onTapUp: (_) => setState(() => _pressed = false),
@@ -59,10 +63,13 @@ class _TapScaleBuilderState extends State<_TapScaleBuilder> {
           : null,
       child: AnimatedScale(
         scale: _pressed ? 0.97 : 1.0,
-        duration: const Duration(milliseconds: 100),
+        duration: AppMotion.stateChange,
         child: InkWell(
           borderRadius: widget.borderRadius,
-          onTap: widget.onTap,
+          hoverColor: Theme.of(
+            context,
+          ).colorScheme.onSurface.withValues(alpha: 0.06),
+          onTap: hasTap ? widget.onTap : null,
           onLongPress: widget.onLongPress,
           onSecondaryTapDown: widget.onSecondaryTapDown,
           child: widget.child,
@@ -81,6 +88,7 @@ class ComicTile extends StatelessWidget {
     this.menuOptions,
     this.onTap,
     this.onLongPressed,
+    this.desktop = false,
     this.heroID,
   });
 
@@ -96,6 +104,10 @@ class ComicTile extends StatelessWidget {
 
   final VoidCallback? onLongPressed;
 
+  /// Whether to draw the desktop cover-card style regardless of the mobile
+  /// display-mode preference. Used by the desktop library grids.
+  final bool desktop;
+
   final int? heroID;
 
   void _onTap() {
@@ -103,6 +115,10 @@ class ComicTile extends StatelessWidget {
       onTap!();
       return;
     }
+    _openDetails();
+  }
+
+  void _openDetails() {
     App.mainNavigatorKey?.currentContext?.to(
       () => ComicPage(
         id: comic.id,
@@ -124,9 +140,8 @@ class ComicTile extends StatelessWidget {
 
   void onLongPress(BuildContext context) {
     var renderBox = context.findRenderObject() as RenderBox;
-    var size = renderBox.size;
     var location = renderBox.localToGlobal(
-      Offset((size.width - 242) / 2, size.height / 2),
+      Offset(8, renderBox.size.height / 2),
     );
     showMenu(location, context);
   }
@@ -199,8 +214,12 @@ class ComicTile extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
-    var type = appdata.settings['comicDisplayMode'];
+  Widget build(BuildContext context) => _buildContent(context);
+
+  Widget _buildContent(BuildContext context) {
+    // The desktop library uses the cover-card grid regardless of the mobile
+    // display-mode preference.
+    var type = desktop ? 'brief' : appdata.settings['comicDisplayMode'];
 
     Widget child = type == 'detailed'
         ? _buildDetailedMode(context)
@@ -276,7 +295,7 @@ class ComicTile extends StatelessWidget {
   }
 
   Widget buildImage(BuildContext context) {
-    var image = _findImageProvider(comic);
+    var image = findComicImageProvider(comic);
     if (image == null) {
       return const SizedBox();
     }
@@ -355,17 +374,22 @@ class ComicTile extends StatelessWidget {
   Widget _buildBriefMode(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final desktopCard = desktop;
         Widget image = Container(
           decoration: BoxDecoration(
-            color: context.colorScheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.toOpacity(0.2),
-                blurRadius: 2,
-                offset: const Offset(0, 2),
-              ),
-            ],
+            color: context.colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(
+              desktopCard ? AppRadius.control : AppRadius.card,
+            ),
+            boxShadow: desktopCard
+                ? null
+                : [
+                    BoxShadow(
+                      color: Colors.black.toOpacity(0.2),
+                      blurRadius: 2,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
           ),
           clipBehavior: Clip.antiAlias,
           child: buildImage(context),
@@ -375,8 +399,97 @@ class ComicTile extends StatelessWidget {
           image = Hero(tag: "cover$heroID", child: image);
         }
 
+        if (desktopCard) {
+          final scheme = context.colorScheme;
+          final meta = _briefMeta();
+          final radius = BorderRadius.circular(AppRadius.card);
+          return Container(
+            margin: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: scheme.surfaceContainerLow,
+              borderRadius: radius,
+              border: Border.all(
+                color: scheme.outlineVariant.withValues(alpha: 0.35),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Material(
+              color: Colors.transparent,
+              child: _TapScaleBuilder(
+                borderRadius: radius,
+                onTap: _onTap,
+                onLongPress: enableLongPressed
+                    ? () => _onLongPressed(context)
+                    : null,
+                onSecondaryTapDown: (detail) => onSecondaryTap(detail, context),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 10),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            image,
+                            if (badge != null)
+                              Positioned(
+                                top: 6,
+                                left: 6,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: scheme.primary,
+                                    borderRadius: BorderRadius.circular(
+                                      AppRadius.full,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    badge!,
+                                    style: context.textTheme.labelSmall
+                                        ?.copyWith(
+                                          color: scheme.onPrimary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        comic.title.replaceAll('\n', '').trim(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (meta != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
         return _TapScaleBuilder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
+          borderRadius: BorderRadius.circular(AppRadius.card),
           onTap: _onTap,
           onLongPress: enableLongPressed ? () => _onLongPressed(context) : null,
           onSecondaryTapDown: (detail) => onSecondaryTap(detail, context),
@@ -458,8 +571,10 @@ class ComicTile extends StatelessWidget {
                 child: Text(
                   comic.title.replaceAll('\n', ''),
                   maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: const TextStyle(fontWeight: FontWeight.w500),
+                  overflow: TextOverflow.ellipsis,
+                  style: context.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
             ],
@@ -467,6 +582,22 @@ class ComicTile extends StatelessWidget {
         );
       },
     );
+  }
+
+  String? _briefMeta() {
+    final type = ComicType.fromKey(comic.sourceKey);
+    final history = HistoryManager().find(comic.id, type);
+    final sourceName = ComicSource.find(comic.sourceKey)?.name;
+    final parts = <String>[];
+    if (history != null && history.ep > 0) {
+      parts.add('Chapter @ep'.tlParams({'ep': history.ep}));
+    }
+    if (sourceName != null && sourceName.isNotEmpty) parts.add(sourceName);
+    if (parts.isEmpty) {
+      final subtitle = comic.subtitle?.replaceAll('\n', '').trim();
+      if (subtitle != null && subtitle.isNotEmpty) parts.add(subtitle);
+    }
+    return parts.isEmpty ? null : parts.join(' · ');
   }
 
   List<String> _splitText(String text) {
@@ -781,6 +912,7 @@ class SliverGridComics extends StatefulWidget {
     this.onLongPressed,
     this.selections,
     this.listenToManagers = true,
+    this.desktop = false,
   });
 
   final List<Comic> comics;
@@ -796,6 +928,9 @@ class SliverGridComics extends StatefulWidget {
   final void Function(Comic, int heroID)? onTap;
 
   final void Function(Comic, int heroID)? onLongPressed;
+
+  /// Whether to use the desktop cover-card grid and tile styling.
+  final bool desktop;
 
   /// Whether to listen to HistoryManager and LocalFavoritesManager.
   ///
@@ -906,6 +1041,7 @@ class _SliverGridComicsState extends State<SliverGridComics> {
       menuBuilder: widget.menuBuilder,
       onTap: widget.onTap,
       onLongPressed: widget.onLongPressed,
+      desktop: widget.desktop,
     );
   }
 }
@@ -920,6 +1056,7 @@ class _SliverGridComics extends StatelessWidget {
     this.onTap,
     this.onLongPressed,
     this.selection,
+    this.desktop = false,
   });
 
   final List<Comic> comics;
@@ -938,6 +1075,8 @@ class _SliverGridComics extends StatelessWidget {
 
   final void Function(Comic, int heroID)? onLongPressed;
 
+  final bool desktop;
+
   @override
   Widget build(BuildContext context) {
     return SliverGrid(
@@ -949,10 +1088,13 @@ class _SliverGridComics extends StatelessWidget {
         var isSelected = selection == null
             ? false
             : selection![comics[index]] ?? false;
+        final pageMenu =
+            menuBuilder?.call(comics[index]) ?? const <MenuEntry>[];
         var comic = ComicTile(
           comic: comics[index],
           badge: badge,
-          menuOptions: menuBuilder?.call(comics[index]),
+          desktop: desktop,
+          menuOptions: pageMenu,
           onTap: onTap != null
               ? () => onTap!(comics[index], heroIDs[index])
               : null,
@@ -979,7 +1121,12 @@ class _SliverGridComics extends StatelessWidget {
           child: comic,
         );
       }, childCount: comics.length),
-      gridDelegate: SliverGridDelegateWithComics(),
+      gridDelegate: SliverGridDelegateWithComics(
+        briefMode: desktop ? true : null,
+        maxCrossAxisExtent: desktop
+            ? SliverGridDelegateWithComics.desktopMaxCrossAxisExtent
+            : null,
+      ),
     );
   }
 }
@@ -1023,6 +1170,7 @@ class ComicList extends StatefulWidget {
     this.controller,
     this.refreshHandlerCallback,
     this.enablePageStorage = false,
+    this.desktop = false,
   });
 
   final Future<Res<List<Comic>>> Function(int page)? loadPage;
@@ -1042,6 +1190,9 @@ class ComicList extends StatefulWidget {
   final void Function(VoidCallback c)? refreshHandlerCallback;
 
   final bool enablePageStorage;
+
+  /// Whether to use the desktop cover-card grid and tile styling.
+  final bool desktop;
 
   @override
   State<ComicList> createState() => ComicListState();
@@ -1326,6 +1477,7 @@ class ComicListState extends State<ComicList> {
         SliverGridComics(
           comics: _data[_page] ?? const [],
           menuBuilder: widget.menuBuilder,
+          desktop: widget.desktop,
         ),
         if (_data[_page]!.length > 6 && _maxPage != 1)
           _buildSliverPageSelector(),
@@ -1371,6 +1523,7 @@ class ComicListState extends State<ComicList> {
         SliverGridComics(
           comics: _data.values.expand((element) => element).toList(),
           menuBuilder: widget.menuBuilder,
+          desktop: widget.desktop,
           onLastItemBuild: () {
             if (_error == null &&
                 (_maxPage == null || _data.length < _maxPage!)) {
@@ -1430,7 +1583,7 @@ class SimpleComicTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var image = _findImageProvider(comic);
+    var image = findComicImageProvider(comic);
 
     Widget child = image == null
         ? const SizedBox()

@@ -4,10 +4,15 @@ import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/comic_type.dart';
 import 'package:venera/foundation/history.dart';
+import 'package:venera/pages/comic_details_page/comic_page.dart';
 import 'package:venera/utils/translations.dart';
 
 class HistoryPage extends StatefulWidget {
-  const HistoryPage({super.key});
+  const HistoryPage({this.embedded = false, super.key});
+
+  /// Hosted in a shell that supplies its own navigation (the desktop
+  /// library): the normal-mode back button is not drawn.
+  final bool embedded;
 
   @override
   State<HistoryPage> createState() => _HistoryPageState();
@@ -148,6 +153,19 @@ class _HistoryPageState extends State<HistoryPage> {
     }
   }
 
+  /// The default tap action for a history tile: open the comic's details.
+  void _openDetails(Comic c, int heroID) {
+    App.mainNavigatorKey?.currentContext?.to(
+      () => ComicPage(
+        id: c.id,
+        sourceKey: c.sourceKey,
+        cover: c.cover,
+        title: c.title,
+        heroID: heroID,
+      ),
+    );
+  }
+
   List<History> get _filteredComics {
     if (_searchQuery.isEmpty) return comics;
     final query = _searchQuery.toLowerCase();
@@ -211,6 +229,7 @@ class _HistoryPageState extends State<HistoryPage> {
           listenToManagers: false,
           comics: items,
           selections: selectedComics,
+          desktop: widget.embedded,
           onLongPressed: null,
           onTap: multiSelectMode
               ? (c, heroID) {
@@ -225,7 +244,7 @@ class _HistoryPageState extends State<HistoryPage> {
                     }
                   });
                 }
-              : null,
+              : (c, heroID) => _openDetails(c, heroID),
           badgeBuilder: (c) {
             return ComicSource.find(c.sourceKey)?.name;
           },
@@ -384,33 +403,35 @@ class _HistoryPageState extends State<HistoryPage> {
         body: SmoothCustomScrollView(
           slivers: [
             SliverAppbar(
-              leading: Tooltip(
-                message: multiSelectMode
-                    ? "Cancel".tl
-                    : _isSearchMode
-                    ? "Cancel".tl
-                    : "Back".tl,
-                child: IconButton(
-                  onPressed: () {
-                    if (multiSelectMode) {
-                      setState(() {
-                        multiSelectMode = false;
-                        selectedComics.clear();
-                      });
-                    } else if (_isSearchMode) {
-                      setState(() {
-                        _isSearchMode = false;
-                        _searchQuery = '';
-                      });
-                    } else {
-                      context.pop();
-                    }
-                  },
-                  icon: multiSelectMode || _isSearchMode
-                      ? const Icon(Icons.close)
-                      : const Icon(Icons.arrow_back),
-                ),
-              ),
+              leading: widget.embedded && !multiSelectMode && !_isSearchMode
+                  ? const SizedBox()
+                  : Tooltip(
+                      message: multiSelectMode
+                          ? "Cancel".tl
+                          : _isSearchMode
+                          ? "Cancel".tl
+                          : "Back".tl,
+                      child: IconButton(
+                        onPressed: () {
+                          if (multiSelectMode) {
+                            setState(() {
+                              multiSelectMode = false;
+                              selectedComics.clear();
+                            });
+                          } else if (_isSearchMode) {
+                            setState(() {
+                              _isSearchMode = false;
+                              _searchQuery = '';
+                            });
+                          } else {
+                            context.pop();
+                          }
+                        },
+                        icon: multiSelectMode || _isSearchMode
+                            ? const Icon(Icons.close)
+                            : const Icon(Icons.arrow_back),
+                      ),
+                    ),
               title: multiSelectMode
                   ? Text(selectedComics.length.toString())
                   : _isSearchMode
@@ -430,6 +451,8 @@ class _HistoryPageState extends State<HistoryPage> {
                         },
                       ),
                     )
+                  : widget.embedded
+                  ? const SizedBox.shrink()
                   : Text('History'.tl),
               actions: multiSelectMode
                   ? selectActions
