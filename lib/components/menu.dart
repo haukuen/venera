@@ -23,6 +23,10 @@ class _MenuRoute<T> extends PopupRoute<T> {
   @override
   String? get barrierLabel => "menu";
 
+  static const double _menuMinWidth = 112.0;
+
+  static const double _menuMaxWidth = 280.0;
+
   double get entryHeight => App.isMobile ? 42 : 36;
 
   @override
@@ -31,37 +35,26 @@ class _MenuRoute<T> extends PopupRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
   ) {
-    var width = entries.first.icon == null ? 216.0 : 242.0;
     final size = MediaQuery.of(context).size;
-    var left = location.dx;
-    if (left < 10) {
-      left = 10;
-    }
-    if (left + width > size.width - 10) {
-      left = size.width - width - 10;
-    }
-    var top = location.dy;
-    var height = 16 + entryHeight * entries.length;
-    if (top + height > size.height - 15) {
-      top = size.height - height - 15;
-    }
-    return Stack(
-      children: [
-        Positioned(
-          left: left,
-          top: top,
-          child: PopoverSurface(
+    final maxWidth = math.min(_menuMaxWidth, math.max(0.0, size.width - 20));
+    final minWidth = math.min(_menuMinWidth, maxWidth);
+    return CustomSingleChildLayout(
+      delegate: _MenuLayoutDelegate(location: location, maxWidth: maxWidth),
+      child: PopoverSurface(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minWidth: minWidth, maxWidth: maxWidth),
+          child: IntrinsicWidth(
             child: Container(
-              width: width,
               padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 6),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: entries.map((e) => buildEntry(e, context)).toList(),
               ),
             ),
           ),
         ),
-      ],
+      ),
     );
   }
 
@@ -116,6 +109,49 @@ class _MenuRoute<T> extends PopupRoute<T> {
       ),
       child: child,
     );
+  }
+}
+
+class _MenuLayoutDelegate extends SingleChildLayoutDelegate {
+  const _MenuLayoutDelegate({required this.location, required this.maxWidth});
+
+  final Offset location;
+
+  final double maxWidth;
+
+  @override
+  BoxConstraints getConstraintsForChild(BoxConstraints constraints) {
+    return BoxConstraints(
+      maxWidth: math.min(maxWidth, constraints.maxWidth),
+      maxHeight: constraints.maxHeight,
+    );
+  }
+
+  @override
+  Offset getPositionForChild(Size size, Size childSize) {
+    var left = location.dx;
+    if (left < 10) {
+      left = 10;
+    }
+    if (left + childSize.width > size.width - 10) {
+      left = size.width - childSize.width - 10;
+    }
+    if (left < 10) {
+      left = 10;
+    }
+    var top = location.dy;
+    if (top + childSize.height > size.height - 15) {
+      top = size.height - childSize.height - 15;
+    }
+    if (top < 10) {
+      top = 10;
+    }
+    return Offset(left, top);
+  }
+
+  @override
+  bool shouldRelayout(covariant _MenuLayoutDelegate oldDelegate) {
+    return oldDelegate.location != location || oldDelegate.maxWidth != maxWidth;
   }
 }
 
