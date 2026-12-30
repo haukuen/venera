@@ -25,6 +25,66 @@ class ComicSourcePage extends StatelessWidget {
   /// Hosted in the desktop shell, which draws the page title itself.
   final bool embedded;
 
+  /// Returns the primary update URL plus CDN fallbacks.
+  ///
+  /// jsDelivr can serve a stale file from its edge cache even after the list
+  /// has been refreshed. Try the other jsDelivr mirror and the raw GitHub
+  /// source before giving up.
+  static List<String> _sourceUpdateUrls(ComicSource source) {
+    final urls = <String>[];
+
+    void add(String? url) {
+      if (url != null && url.isURL && !urls.contains(url)) {
+        urls.add(url);
+      }
+    }
+
+    final primary = ComicSourceManager().updateUrlFor(source.key) ?? source.url;
+    add(primary);
+    final uri = Uri.tryParse(primary);
+    if (uri != null &&
+        (uri.host == 'cdn.jsdelivr.net' || uri.host == 'fastly.jsdelivr.net')) {
+      final altHost = uri.host == 'cdn.jsdelivr.net'
+          ? 'fastly.jsdelivr.net'
+          : 'cdn.jsdelivr.net';
+      add(Uri(scheme: uri.scheme, host: altHost, path: uri.path).toString());
+      final path = uri.path;
+      if (path.startsWith('/gh/')) {
+        final parts = path.substring(4).split('/');
+        if (parts.length >= 3) {
+          final at = parts[1].lastIndexOf('@');
+          if (at > 0) {
+            final user = parts[0];
+            final repo = parts[1].substring(0, at);
+            final ref = parts[1].substring(at + 1);
+            final rest = parts.sublist(2).join('/');
+            add('https://raw.githubusercontent.com/$user/$repo/$ref/$rest');
+          }
+        }
+      }
+    }
+    add(source.url);
+    return urls;
+  }
+
+  static bool _isUpdateEffective(
+    String downloadedVersion,
+    String currentVersion,
+    String? expectedVersion,
+  ) {
+    if (expectedVersion == null) {
+      return true;
+    }
+    if (downloadedVersion == expectedVersion) {
+      return true;
+    }
+    try {
+      return compareSemVer(downloadedVersion, currentVersion);
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<void> update(
     ComicSource source, [
     bool showLoading = true,
@@ -42,7 +102,6 @@ class ComicSourcePage extends StatelessWidget {
         throw Exception("Invalid url config");
       }
     }
-    ComicSourceManager().remove(source.key);
     bool cancel = false;
     LoadingDialogController? controller;
     if (showLoading) {
@@ -52,31 +111,93 @@ class ComicSourcePage extends StatelessWidget {
         barrierDismissible: false,
       );
     }
+    final pendingVersion = ComicSourceManager().availableUpdates[source.key];
+    final pendingUrl = ComicSourceManager().updateUrlFor(source.key);
+    var removed = false;
+
+    Future<void> restoreSource() async {
+      // Restore the old source from disk and keep its pending update badge.
+      await ComicSourceManager().reload();
+      if (pendingUrl != null) {
+        ComicSourceManager().setUpdateUrl(source.key, pendingUrl);
+      }
+      if (pendingVersion != null) {
+        ComicSourceManager().updateAvailableUpdates({
+          source.key: pendingVersion,
+        });
+      }
+      removed = false;
+    }
+
     try {
-      var res = await AppDio().get<String>(
-        downloadUrl,
-        options: Options(
-          responseType: ResponseType.plain,
-          headers: {"cache-time": "no"},
-        ),
+      final urls = _sourceUpdateUrls(source);
+      final errors = <String>[];
+      for (final url in urls) {
+        if (cancel) break;
+        try {
+          final res = await AppDio().get<String>(
+            url,
+            options: Options(
+              responseType: ResponseType.plain,
+              headers: {"cache-time": "no"},
+            ),
+          );
+          if (cancel) break;
+          if (!removed) {
+            ComicSourceManager().remove(source.key);
+            removed = true;
+          }
+          final updated = await ComicSourceParser().parse(
+            res.data!,
+            source.filePath,
+          );
+          if (!_isUpdateEffective(
+            updated.version,
+            source.version,
+            pendingVersion,
+          )) {
+            errors.add(
+              'Source update cache is stale (downloaded @v, current @c), '
+                      'please try again later'
+                  .tlParams({'v': updated.version, 'c': source.version}),
+            );
+            continue;
+          }
+          controller?.close();
+          await io.File(source.filePath).writeAsString(res.data!);
+          ComicSourceManager().removeAvailableUpdate(source.key);
+          await ComicSourceManager().reload();
+          removed = false;
+          if (showLoading) {
+            App.forceRebuild();
+          }
+          return;
+        } catch (e) {
+          if (cancel) break;
+          errors.add(e.toString());
+        }
+      }
+      if (cancel) {
+        if (removed) {
+          await restoreSource();
+        }
+        return;
+      }
+      throw Exception(
+        errors.isEmpty ? 'Update failed'.tl : errors.toSet().join('\n'),
       );
-      if (cancel) return;
-      controller?.close();
-      await ComicSourceParser().parse(res.data!, source.filePath);
-      await io.File(source.filePath).writeAsString(res.data!);
-      ComicSourceManager().removeAvailableUpdate(source.key);
     } catch (e) {
-      if (cancel) return;
+      if (removed) {
+        await restoreSource();
+      }
       if (showLoading) {
         if (!App.rootContext.mounted) return;
         App.rootContext.showMessage(message: e.toString());
       } else {
         rethrow;
       }
-    }
-    await ComicSourceManager().reload();
-    if (showLoading) {
-      App.forceRebuild();
+    } finally {
+      controller?.close();
     }
   }
 
@@ -728,22 +849,36 @@ class _CheckUpdatesButtonState extends State<_CheckUpdatesButton> {
         withProgress: true,
       );
       int current = 0;
-      int total = ComicSourceManager().availableUpdates.length;
+      final shouldUpdate = ComicSourceManager().availableUpdates.keys.toList();
+      final total = shouldUpdate.length;
+      final failures = <String>[];
+      var updated = 0;
       try {
-        var shouldUpdate = ComicSourceManager().availableUpdates.keys.toList();
-        for (var key in shouldUpdate) {
-          var source = ComicSource.find(key)!;
-          await ComicSourcePage.update(source, false);
+        for (final key in shouldUpdate) {
+          final source = ComicSource.find(key);
+          if (source == null) {
+            failures.add('Comic source not found: @s'.tlParams({'s': key}));
+          } else {
+            try {
+              await ComicSourcePage.update(source, false);
+              updated++;
+            } catch (e) {
+              failures.add('${source.name}: $e');
+            }
+          }
           current++;
-          loadingController.setProgress(current / total);
+          loadingController.setProgress(total == 0 ? null : current / total);
         }
-      } catch (e) {
+      } finally {
         if (mounted) {
-          context.showMessage(message: e.toString());
+          loadingController.close();
         }
       }
-      if (mounted) {
-        loadingController.close();
+      if (updated > 0) {
+        App.forceRebuild();
+      }
+      if (failures.isNotEmpty && mounted) {
+        showDialogMessage(context, 'Update failed'.tl, failures.join('\n'));
       }
     }
   }
