@@ -16,19 +16,17 @@ class Appdata with Init {
 
   var searchHistory = <String>[];
 
-  bool _isSavingData = false;
+  Future<void> _saveDataQueue = Future<void>.value();
 
-  Future<void> saveData([bool sync = true]) async {
-    while (_isSavingData) {
-      await Future.delayed(const Duration(milliseconds: 20));
-    }
-    _isSavingData = true;
-    try {
+  Future<void> saveData([bool sync = true]) {
+    // Serialize writes without busy-waiting: concurrent callers queue up and
+    // each write snapshots the latest data.
+    _saveDataQueue = _saveDataQueue.catchError((_) {}).then((_) async {
       var futures = <Future>[];
       var json = toJson();
       var data = jsonEncode(json);
       var file = File(FilePath.join(App.dataPath, 'appdata.json'));
-      futures.add(file.writeAsString(data));
+      futures.add(file.writeAsStringAtomic(data));
 
       var disableSyncFields = json["settings"]["disableSyncFields"] as String;
       if (disableSyncFields.isNotEmpty) {
@@ -39,16 +37,15 @@ class Appdata with Init {
         }
         var data4sync = jsonEncode(json4sync);
         var file4sync = File(FilePath.join(App.dataPath, 'syncdata.json'));
-        futures.add(file4sync.writeAsString(data4sync));
+        futures.add(file4sync.writeAsStringAtomic(data4sync));
       }
 
       await Future.wait(futures);
-    } finally {
-      _isSavingData = false;
-    }
-    if (sync) {
-      DataSync().uploadData();
-    }
+      if (sync) {
+        DataSync().uploadData();
+      }
+    });
+    return _saveDataQueue;
   }
 
   void addSearchHistory(String keyword) {
@@ -167,7 +164,7 @@ class Appdata with Init {
       _,
     ) async {
       var file = File(FilePath.join(App.dataPath, 'implicitData.json'));
-      await file.writeAsString(jsonEncode(implicitData));
+      await file.writeAsStringAtomic(jsonEncode(implicitData));
     });
     return _implicitWriteQueue;
   }

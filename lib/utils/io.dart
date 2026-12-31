@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_file_dialog/flutter_file_dialog.dart';
@@ -74,6 +75,38 @@ extension FileExtension on File {
   /// Get the file extension, not including the dot.
   String get extension => path.split('.').last;
 
+  /// Write [contents] atomically.
+  ///
+  /// The data is written and flushed to a unique temporary file in the same
+  /// directory, then renamed over [path], so a crash mid-write leaves the
+  /// existing file intact. If anything fails, the temporary file is removed.
+  Future<void> writeAsStringAtomic(
+    String contents, {
+    Encoding encoding = utf8,
+  }) async {
+    final tempFile = File(
+      '$path.tmp.$pid.${DateTime.now().microsecondsSinceEpoch}.'
+      '${_atomicTempSequence++}.${_atomicTempRandom.nextInt(1 << 32)}',
+    );
+    try {
+      final raf = await tempFile.open(mode: FileMode.writeOnly);
+      try {
+        await raf.writeFrom(encoding.encode(contents));
+        await raf.flush();
+      } finally {
+        await raf.close();
+      }
+      await tempFile.rename(path);
+    } catch (_) {
+      try {
+        await tempFile.delete();
+      } catch (_) {
+        // The temporary file may not exist yet or was already renamed.
+      }
+      rethrow;
+    }
+  }
+
   /// Copy the file to the specified path using memory.
   ///
   /// This method prevents errors caused by files from different file systems.
@@ -88,6 +121,9 @@ extension FileExtension on File {
     return p.basenameWithoutExtension(path);
   }
 }
+
+int _atomicTempSequence = 0;
+final Random _atomicTempRandom = Random();
 
 extension DirectoryExtension on Directory {
   /// Calculate the size of the directory.
