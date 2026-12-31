@@ -43,14 +43,14 @@ class AuthStorage {
     _cache ??= {};
     _cache!['pinHash'] = hash;
     _cache!['pinSalt'] = salt;
-    await File(_path).writeAsString(jsonEncode(_cache));
+    await File(_path).writeAsStringAtomic(jsonEncode(_cache));
   }
 
   static Future<void> clearPin() async {
     _cache ??= {};
     _cache!.remove('pinHash');
     _cache!.remove('pinSalt');
-    await File(_path).writeAsString(jsonEncode(_cache));
+    await File(_path).writeAsStringAtomic(jsonEncode(_cache));
   }
 
   static bool verifyPin(String pin) {
