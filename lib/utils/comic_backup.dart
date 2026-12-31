@@ -121,26 +121,54 @@ abstract class ComicBackupWebDavOps {
   Future<void> deleteFile(BackupConfig config, String remotePath);
 }
 
-class _WebDavComicBackupOps implements ComicBackupWebDavOps {
-  Client _client(BackupConfig config) {
-    return newClient(
-      config.url,
-      user: config.user,
-      password: config.pass,
-      adapter: RHttpAdapter(
-        enableProxy: appdata.settings['webdavProxyEnabled'] != false,
-      ),
-    );
-  }
+/// Creates a WebDAV client for [config]. Injected in tests so requests can be
+/// checked against a local server without the app HTTP stack.
+typedef BackupWebDavClientFactory = Client Function(BackupConfig config);
+
+Client _defaultBackupWebDavClient(BackupConfig config) {
+  return newClient(
+    config.url,
+    user: config.user,
+    password: config.pass,
+    adapter: RHttpAdapter(
+      enableProxy: appdata.settings['webdavProxyEnabled'] != false,
+    ),
+  );
+}
+
+/// Escapes the characters that `package:webdav_client` would otherwise
+/// misinterpret when it builds request URLs with `Uri.parse`.
+///
+/// The client joins the configured URL and remote path and parses the result
+/// as a URI without encoding the path. A raw `#` therefore starts a fragment
+/// (truncating the remote path and dropping e.g. `.cbz`), `?` starts a query,
+/// `%` starts an escape sequence, and `\` is treated as a separator. Other
+/// characters (spaces, non-ASCII, ...) are normalized by `Uri.parse` the same
+/// way the client's Digest auth encodes them, so they are left untouched.
+String escapeWebDavPath(String path) => path
+    .replaceAll('%', '%25')
+    .replaceAll('#', '%23')
+    .replaceAll('?', '%3F')
+    .replaceAll('\\', '%5C');
+
+class WebDavComicBackupOps implements ComicBackupWebDavOps {
+  WebDavComicBackupOps({BackupWebDavClientFactory? clientFactory})
+    : _clientFactory = clientFactory ?? _defaultBackupWebDavClient;
+
+  final BackupWebDavClientFactory _clientFactory;
+
+  Client _client(BackupConfig config) => _clientFactory(config);
 
   @override
   Future<void> test(BackupConfig config) async {
-    await _client(config).readDir(config.remotePath);
+    await _client(config).readDir(escapeWebDavPath(config.remotePath));
   }
 
   @override
   Future<List<BackupFile>> list(BackupConfig config) async {
-    final entries = await _client(config).readDir(config.remotePath);
+    final entries = await _client(
+      config,
+    ).readDir(escapeWebDavPath(config.remotePath));
     return entries
         .where((entry) => entry.isDir != true && entry.name != null)
         .map(
@@ -155,14 +183,16 @@ class _WebDavComicBackupOps implements ComicBackupWebDavOps {
 
   @override
   Future<bool> exists(BackupConfig config, String remotePath) async {
-    final entries = await _client(config).readDir(config.remotePath);
+    final entries = await _client(
+      config,
+    ).readDir(escapeWebDavPath(config.remotePath));
     final name = remotePath.split('/').last;
     return entries.any((entry) => entry.name == name);
   }
 
   @override
   Future<void> ensureDirectory(BackupConfig config) async {
-    await _client(config).mkdirAll(config.remotePath);
+    await _client(config).mkdirAll(escapeWebDavPath(config.remotePath));
   }
 
   @override
@@ -171,7 +201,9 @@ class _WebDavComicBackupOps implements ComicBackupWebDavOps {
     String localPath,
     String remotePath,
   ) async {
-    await _client(config).writeFromFile(localPath, remotePath);
+    await _client(
+      config,
+    ).writeFromFile(localPath, escapeWebDavPath(remotePath));
   }
 
   @override
@@ -180,12 +212,12 @@ class _WebDavComicBackupOps implements ComicBackupWebDavOps {
     String remotePath,
     String localPath,
   ) async {
-    await _client(config).read2File(remotePath, localPath);
+    await _client(config).read2File(escapeWebDavPath(remotePath), localPath);
   }
 
   @override
   Future<void> deleteFile(BackupConfig config, String remotePath) async {
-    await _client(config).remove(remotePath);
+    await _client(config).remove(escapeWebDavPath(remotePath));
   }
 }
 
@@ -208,10 +240,10 @@ class BackupResult {
 class ComicBackupManager {
   const ComicBackupManager._();
 
-  static ComicBackupWebDavOps ops = _WebDavComicBackupOps();
+  static ComicBackupWebDavOps ops = WebDavComicBackupOps();
 
   static void resetOps() {
-    ops = _WebDavComicBackupOps();
+    ops = WebDavComicBackupOps();
   }
 
   static Future<void> Function(LocalComic comic, String outputPath)?
