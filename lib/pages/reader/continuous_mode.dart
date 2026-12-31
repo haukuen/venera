@@ -1,5 +1,22 @@
 part of 'package:venera/pages/reader/reader.dart';
 
+class _MergedChapter {
+  _MergedChapter({
+    required this.chapter,
+    required this.eid,
+    required this.images,
+    required this.fromCache,
+  });
+
+  final int chapter;
+
+  final String eid;
+
+  List<String> images;
+
+  bool fromCache;
+}
+
 class _ContinuousMode extends StatefulWidget {
   const _ContinuousMode({super.key});
 
@@ -49,16 +66,94 @@ class _ContinuousModeState extends State<_ContinuousMode>
   bool isZoomedIn = false;
   bool isLongPressing = false;
 
+  bool get _mergeEnabled => reader.mergeNextChapterEnabled;
+
+  List<_MergedChapter>? _segments;
+
+  final Set<int> _preDownloadedImageIndices = {};
+
+  final Set<int> _reloadingChapters = {};
+
+  int _visibleImageIndex = 0;
+
+  bool _loadingNextChapter = false;
+
+  String? _nextChapterError;
+
+  int get _mergedTotalImages {
+    final segments = _segments;
+    if (segments == null) return 0;
+    var total = 0;
+    for (final segment in segments) {
+      total += segment.images.length;
+    }
+    return total;
+  }
+
+  (_MergedChapter, int, int)? _segmentAtImageIndex(int imageIndex) {
+    final segments = _segments;
+    if (segments == null || imageIndex < 0) return null;
+    var remaining = imageIndex;
+    for (var i = 0; i < segments.length; i++) {
+      final segment = segments[i];
+      if (remaining < segment.images.length) {
+        return (segment, remaining, i);
+      }
+      remaining -= segment.images.length;
+    }
+    return null;
+  }
+
+  int _mergedItemIndexForPage(int chapter, int page) {
+    final segments = _segments;
+    if (segments == null) return page;
+    var offset = 0;
+    for (final segment in segments) {
+      if (segment.chapter == chapter) {
+        final pageIndex = segment.images.isEmpty
+            ? 0
+            : (page - 1).clamp(0, segment.images.length - 1);
+        return 1 + offset + pageIndex;
+      }
+      offset += segment.images.length;
+    }
+    return page;
+  }
+
   @override
   void initState() {
     reader = context.reader;
     reader._imageViewController = this;
     itemPositionsListener.itemPositions.addListener(onPositionChanged);
     cached = List.filled(reader.maxPage + 2, false);
-    Future.delayed(
-      const Duration(milliseconds: 100),
-      () => cacheImages(reader.page),
-    );
+    if (_mergeEnabled) {
+      final images = reader.images ?? <String>[];
+      final segment = _MergedChapter(
+        chapter: reader.chapter,
+        eid: reader.eid,
+        images: images,
+        fromCache: reader.currentChapterPagesFromCache,
+      );
+      _segments = [segment];
+      reader.images = images;
+      _visibleImageIndex = (reader.page - 1).clamp(
+        0,
+        images.isEmpty ? 0 : images.length - 1,
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _cacheMergedImages(_visibleImageIndex);
+        _maybeLoadNextChapter();
+      });
+    }
+    Future.delayed(const Duration(milliseconds: 100), () {
+      if (!mounted) return;
+      if (_mergeEnabled) {
+        _cacheMergedImages(_visibleImageIndex);
+      } else {
+        cacheImages(reader.page);
+      }
+    });
     super.initState();
   }
 
@@ -69,16 +164,222 @@ class _ContinuousModeState extends State<_ContinuousMode>
   }
 
   void onPositionChanged() {
-    if (itemPositionsListener.itemPositions.value.isEmpty) {
+    final positions = itemPositionsListener.itemPositions.value;
+    if (positions.isEmpty) {
       return;
     }
-    var page = itemPositionsListener.itemPositions.value.first.index;
+    if (_mergeEnabled) {
+      _onMergedPositionChanged(positions);
+      return;
+    }
+    var page = positions.first.index;
     page = page.clamp(1, reader.maxPage);
     if (page != reader.page) {
       reader.setPage(page);
       context.readerScaffold.update();
     }
     cacheImages(page);
+  }
+
+  void _onMergedPositionChanged(Iterable<ItemPosition> positions) {
+    final total = _mergedTotalImages;
+    ItemPosition? position;
+    for (final p in positions) {
+      if (p.index >= 1 && p.index <= total) {
+        position = p;
+        break;
+      }
+    }
+    position ??= positions.first;
+    final rawIndex = position.index;
+    final imageIndex = total > 0 ? (rawIndex - 1).clamp(0, total - 1) : 0;
+    final loc = _segmentAtImageIndex(imageIndex);
+    if (loc != null) {
+      final segment = loc.$1;
+      final pageIndex = loc.$2;
+      final localPage = pageIndex + 1;
+      final chapterChanged = reader.chapter != segment.chapter;
+      final imagesChanged = !identical(reader.images, segment.images);
+      if (chapterChanged || imagesChanged) {
+        reader.chapter = segment.chapter;
+        reader.images = segment.images;
+      }
+      if (localPage != reader.page) {
+        reader.page = localPage;
+        context.readerScaffold.update();
+      } else if (chapterChanged || imagesChanged) {
+        reader.updateHistory();
+        context.readerScaffold.update();
+      }
+    }
+    _visibleImageIndex = imageIndex;
+    _cacheMergedImages(imageIndex);
+    _maybeLoadNextChapter();
+  }
+
+  void _cacheMergedImages(int imageIndex) {
+    final total = _mergedTotalImages;
+    if (total == 0) return;
+    for (int i = imageIndex + 1; i <= imageIndex + preCacheCount; i++) {
+      if (i < 0 || i >= total) continue;
+      if (!_preDownloadedImageIndices.add(i)) continue;
+      final loc = _segmentAtImageIndex(i);
+      if (loc == null) continue;
+      _preDownloadImageKey(loc.$1.images[loc.$2], loc.$1.eid, context);
+    }
+  }
+
+  void _maybeLoadNextChapter({bool force = false}) {
+    if (!_mergeEnabled || !mounted) return;
+    final segments = _segments;
+    if (segments == null || segments.isEmpty) return;
+    if (_loadingNextChapter || _nextChapterError != null) return;
+    final lastChapter = segments.last.chapter;
+    if (lastChapter >= reader.maxChapter ||
+        reader.isLastChapterOfGroupAt(lastChapter)) {
+      return;
+    }
+    final total = _mergedTotalImages;
+    final threshold = math.max(2, preCacheCount);
+    if (force || total == 0 || _visibleImageIndex >= total - 1 - threshold) {
+      unawaited(_loadNextChapter());
+    }
+  }
+
+  Future<void> _loadNextChapter() async {
+    if (!_mergeEnabled || _loadingNextChapter) return;
+    final segments = _segments;
+    if (segments == null || segments.isEmpty) return;
+    final lastChapter = segments.last.chapter;
+    if (lastChapter >= reader.maxChapter ||
+        reader.isLastChapterOfGroupAt(lastChapter)) {
+      return;
+    }
+    final target = lastChapter + 1;
+    final session = reader.chapterSession;
+    setState(() {
+      _loadingNextChapter = true;
+      _nextChapterError = null;
+    });
+    final result = await _loadChapterPages(reader, target);
+    if (!mounted || reader.chapterSession != session) return;
+    if (result.error != null || result.images == null) {
+      setState(() {
+        _loadingNextChapter = false;
+        _nextChapterError = result.error ?? "Failed to load chapter";
+      });
+      return;
+    }
+    if (_segments == null ||
+        _segments!.isEmpty ||
+        _segments!.last.chapter != lastChapter) {
+      setState(() {
+        _loadingNextChapter = false;
+      });
+      return;
+    }
+    setState(() {
+      _segments!.add(
+        _MergedChapter(
+          chapter: target,
+          eid: _chapterEid(reader, target),
+          images: List<String>.of(result.images!),
+          fromCache: result.fromCache,
+        ),
+      );
+      _loadingNextChapter = false;
+    });
+  }
+
+  void _retryLoadNextChapter() {
+    if (_nextChapterError == null) return;
+    setState(() {
+      _nextChapterError = null;
+    });
+    unawaited(_loadNextChapter());
+  }
+
+  Future<void> _onSegmentLoadFailed(_MergedChapter segment) async {
+    if (!mounted || !segment.fromCache) return;
+    if (!_reloadingChapters.add(segment.chapter)) return;
+    try {
+      segment.fromCache = false;
+      await _deleteChapterPagesCache(reader, segment.chapter);
+      final result = await _loadChapterPages(reader, segment.chapter);
+      if (!mounted || result.error != null || result.images == null) {
+        return;
+      }
+      final index =
+          _segments?.indexWhere((s) => s.chapter == segment.chapter) ?? -1;
+      if (index < 0) return;
+      setState(() {
+        segment.images = List<String>.of(result.images!);
+        segment.fromCache = result.fromCache;
+        _preDownloadedImageIndices.clear();
+      });
+      if (reader.chapter == segment.chapter) {
+        reader.images = segment.images;
+        reader.updateHistory();
+        context.readerScaffold.update();
+      }
+    } finally {
+      _reloadingChapters.remove(segment.chapter);
+    }
+  }
+
+  Widget _buildMergedFooter() {
+    final segments = _segments;
+    if (segments == null || segments.isEmpty) return const SizedBox();
+    final lastChapter = segments.last.chapter;
+    final hasNext =
+        lastChapter < reader.maxChapter &&
+        !reader.isLastChapterOfGroupAt(lastChapter);
+    if (!hasNext) return const SizedBox();
+    if (_nextChapterError != null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(_nextChapterError!),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: _retryLoadNextChapter,
+              child: Text("Retry".tl),
+            ),
+          ],
+        ),
+      );
+    }
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 24),
+      child: Center(
+        child: SizedBox(
+          width: 24,
+          height: 24,
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildComicImage(
+    ImageProvider image, {
+    double? width,
+    double? height,
+  }) {
+    return ColoredBox(
+      color: context.colorScheme.surface,
+      child: ComicImage(
+        filterQuality: FilterQuality.medium,
+        image: image,
+        width: width,
+        height: height,
+        fit: BoxFit.contain,
+        onInit: (state) => imageStates.add(state),
+        onDispose: (state) => imageStates.remove(state),
+      ),
+    );
   }
 
   double? _futurePosition;
@@ -192,7 +493,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
         _scrollController = scrollController;
         _scrollController!.addListener(onScroll);
       },
-      itemCount: reader.maxPage + 2,
+      itemCount: _mergeEnabled ? _mergedTotalImages + 2 : reader.maxPage + 2,
       addSemanticIndexes: false,
       scrollDirection: reader.mode == ReaderMode.continuousTopToBottom
           ? Axis.vertical
@@ -204,6 +505,30 @@ class _ContinuousModeState extends State<_ContinuousMode>
           ? const ClampingScrollPhysics()
           : const BouncingScrollPhysics(),
       itemBuilder: (context, index) {
+        if (_mergeEnabled) {
+          if (index == 0) return const SizedBox();
+          if (index == _mergedTotalImages + 1) return _buildMergedFooter();
+          final loc = _segmentAtImageIndex(index - 1);
+          if (loc == null) return const SizedBox();
+          final segment = loc.$1;
+          final pageIndex = loc.$2;
+          double? width, height;
+          if (reader.mode == ReaderMode.continuousLeftToRight ||
+              reader.mode == ReaderMode.continuousRightToLeft) {
+            height = double.infinity;
+          } else {
+            width = double.infinity;
+          }
+          final image = _createImageProviderFromKey(
+            segment.images[pageIndex],
+            context,
+            pageIndex + 1,
+            eid: segment.eid,
+            pageForProcessing: pageIndex + 1,
+            onLoadFailed: () => _onSegmentLoadFailed(segment),
+          );
+          return _buildComicImage(image, width: width, height: height);
+        }
         if (index == 0 || index == reader.maxPage + 1) {
           return const SizedBox();
         }
@@ -214,21 +539,8 @@ class _ContinuousModeState extends State<_ContinuousMode>
         } else {
           width = double.infinity;
         }
-
         ImageProvider image = _createImageProvider(index, context);
-
-        return ColoredBox(
-          color: context.colorScheme.surface,
-          child: ComicImage(
-            filterQuality: FilterQuality.medium,
-            image: image,
-            width: width,
-            height: height,
-            fit: BoxFit.contain,
-            onInit: (state) => imageStates.add(state),
-            onDispose: (state) => imageStates.remove(state),
-          ),
-        );
+        return _buildComicImage(image, width: width, height: height);
       },
       scrollBehavior: const MaterialScrollBehavior().copyWith(
         scrollbars: false,
@@ -329,9 +641,13 @@ class _ContinuousModeState extends State<_ContinuousMode>
         if (notification is ScrollUpdateNotification &&
             (scale - 1).abs() < 0.05) {
           if (!scrollController.hasClients) return false;
-          if (scrollController.position.pixels <=
-                  scrollController.position.minScrollExtent &&
-              !reader.isFirstChapterOfGroup) {
+          final position = scrollController.position;
+          final atMin = position.pixels <= position.minScrollExtent;
+          final atMax = position.pixels >= position.maxScrollExtent;
+          final firstChapter = _mergeEnabled
+              ? (_segments?.first.chapter ?? reader.chapter)
+              : reader.chapter;
+          if (atMin && !reader.isFirstChapterOfGroupAt(firstChapter)) {
             if (!prepareToPrevChapter) {
               jumpToPrevChapter = false;
               jumpToNextChapter = false;
@@ -340,9 +656,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
                 prepareToPrevChapter = true;
               });
             }
-          } else if (scrollController.position.pixels >=
-                  scrollController.position.maxScrollExtent &&
-              !reader.isLastChapterOfGroup) {
+          } else if (!_mergeEnabled && atMax && !reader.isLastChapterOfGroup) {
             if (!prepareToNextChapter) {
               jumpToPrevChapter = false;
               jumpToNextChapter = false;
@@ -360,6 +674,9 @@ class _ContinuousModeState extends State<_ContinuousMode>
                 prepareToPrevChapter = false;
                 prepareToNextChapter = false;
               });
+            }
+            if (_mergeEnabled && atMax) {
+              _maybeLoadNextChapter(force: true);
             }
           }
         }
@@ -408,10 +725,15 @@ class _ContinuousModeState extends State<_ContinuousMode>
     );
   }
 
+  int _targetItemIndex(int page) {
+    if (!_mergeEnabled) return page;
+    return _mergedItemIndexForPage(reader.chapter, page);
+  }
+
   @override
   Future<void> animateToPage(int page) {
     return itemScrollController.scrollTo(
-      index: page,
+      index: _targetItemIndex(page),
       duration: const Duration(milliseconds: 200),
       curve: Curves.ease,
     );
@@ -472,7 +794,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
 
   @override
   void toPage(int page) {
-    itemScrollController.jumpTo(index: page);
+    itemScrollController.jumpTo(index: _targetItemIndex(page));
     _futurePosition = null;
   }
 
@@ -538,54 +860,68 @@ class _ContinuousModeState extends State<_ContinuousMode>
     return false;
   }
 
+  _ComicImageState? _imageStateAtOffset(Offset offset) {
+    for (var imageState in imageStates) {
+      final state = imageState as _ComicImageState;
+      if (state.containsPoint(offset)) {
+        return state;
+      }
+    }
+    return null;
+  }
+
   @override
   Future<Uint8List?> getImageByOffset(Offset offset) async {
-    var imageKey = getImageKeyByOffset(offset);
-    if (imageKey == null) return null;
+    final state = _imageStateAtOffset(offset);
+    if (state == null) return null;
+    final provider = state.widget.image as ReaderImageProvider;
+    final imageKey = provider.imageKey;
     if (imageKey.startsWith("file://")) {
       return await File(imageKey.substring(7)).readAsBytes();
     } else {
       return (await CacheManager().findCache(
-        "$imageKey@${context.reader.type.sourceKey}@${context.reader.cid}@${context.reader.eid}",
+        "$imageKey@${context.reader.type.sourceKey}@${context.reader.cid}@${provider.eid}",
       ))!.readAsBytes();
     }
   }
 
   @override
   String? getImageKeyByOffset(Offset offset) {
-    String? imageKey;
-    for (var imageState in imageStates) {
-      if ((imageState as _ComicImageState).containsPoint(offset)) {
-        imageKey = (imageState.widget.image as ReaderImageProvider).imageKey;
-      }
-    }
-    return imageKey;
+    return (_imageStateAtOffset(offset)?.widget.image as ReaderImageProvider?)
+        ?.imageKey;
   }
 }
 
 ImageProvider _createImageProviderFromKey(
   String imageKey,
   BuildContext context,
-  int page,
-) {
+  int page, {
+  String? eid,
+  int? pageForProcessing,
+  void Function()? onLoadFailed,
+}) {
   var reader = context.reader;
-  // Find the _ReaderImagesState ancestor to get the callback
-  _ReaderImagesState? imagesState;
-  context.visitAncestorElements((element) {
-    if (element.findAncestorStateOfType<_ReaderImagesState>() != null) {
-      imagesState = element.findAncestorStateOfType<_ReaderImagesState>();
-      return false;
-    }
-    return true;
-  });
+  void Function()? failureCallback = onLoadFailed;
+  if (failureCallback == null) {
+    // Find the _ReaderImagesState ancestor to get the callback
+    _ReaderImagesState? imagesState;
+    context.visitAncestorElements((element) {
+      if (element.findAncestorStateOfType<_ReaderImagesState>() != null) {
+        imagesState = element.findAncestorStateOfType<_ReaderImagesState>();
+        return false;
+      }
+      return true;
+    });
+    failureCallback = imagesState?._onPagesCacheInvalid;
+  }
   return ReaderImageProvider(
     imageKey,
     reader.type.comicSource?.key,
     reader.cid,
-    reader.eid,
-    reader.page,
+    eid ?? reader.eid,
+    pageForProcessing ?? reader.page,
     enableResize: reader.mode.isContinuous,
-    onLoadFailed: imagesState?._onPagesCacheInvalid,
+    onLoadFailed: failureCallback,
   );
 }
 
@@ -613,13 +949,18 @@ void _preDownloadImage(int page, BuildContext context) {
   if (images == null || page <= 0 || page > images.length) {
     return;
   }
-  var reader = context.reader;
-  var imageKey = images[page - 1];
+  _preDownloadImageKey(images[page - 1], context.reader.eid, context);
+}
+
+void _preDownloadImageKey(String imageKey, String eid, BuildContext context) {
   if (imageKey.startsWith("file://")) {
     return;
   }
-  var cid = reader.cid;
-  var eid = reader.eid;
-  var sourceKey = reader.type.comicSource?.key;
-  ImageDownloader.loadComicImage(imageKey, sourceKey, cid, eid);
+  var reader = context.reader;
+  ImageDownloader.loadComicImage(
+    imageKey,
+    reader.type.comicSource?.key,
+    reader.cid,
+    eid,
+  );
 }
