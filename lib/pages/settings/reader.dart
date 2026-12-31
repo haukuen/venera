@@ -312,7 +312,7 @@ class _ReaderSettingsState extends State<ReaderSettings> {
             comicSource: isEnabledSpecificSettings ? widget.comicSource : null,
             useDeviceSettings: useDeviceSpecificSettings,
           ),
-        ).toSliver(),
+        ),
         SliverAnimatedVisibility(
           visible: appdata.settings['readerMode']!.startsWith('continuous'),
           child: _SliderSetting(
