@@ -80,6 +80,10 @@ class _ContinuousModeState extends State<_ContinuousMode>
 
   String? _nextChapterError;
 
+  int? _pendingScrollChapter;
+
+  bool _pendingScrollToLastPage = false;
+
   int get _mergedTotalImages {
     final segments = _segments;
     if (segments == null) return 0;
@@ -264,6 +268,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
     final result = await _loadChapterPages(reader, target);
     if (!mounted || reader.chapterSession != session) return;
     if (result.error != null || result.images == null) {
+      _pendingScrollChapter = null;
       setState(() {
         _loadingNextChapter = false;
         _nextChapterError = result.error ?? "Failed to load chapter";
@@ -273,11 +278,15 @@ class _ContinuousModeState extends State<_ContinuousMode>
     if (_segments == null ||
         _segments!.isEmpty ||
         _segments!.last.chapter != lastChapter) {
+      _pendingScrollChapter = null;
       setState(() {
         _loadingNextChapter = false;
       });
       return;
     }
+    final pendingChapter = _pendingScrollChapter;
+    final pendingToLastPage = _pendingScrollToLastPage;
+    _pendingScrollChapter = null;
     setState(() {
       _segments!.add(
         _MergedChapter(
@@ -289,6 +298,12 @@ class _ContinuousModeState extends State<_ContinuousMode>
       );
       _loadingNextChapter = false;
     });
+    if (pendingChapter != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollToMergedChapter(pendingChapter, toLastPage: pendingToLastPage);
+      });
+    }
   }
 
   void _retryLoadNextChapter() {
@@ -564,6 +579,7 @@ class _ContinuousModeState extends State<_ContinuousMode>
           });
         }
         _futurePosition = null;
+        _pendingScrollChapter = null;
         if (_isMouseScrolling) {
           setState(() {
             _isMouseScrolling = false;
@@ -737,6 +753,89 @@ class _ContinuousModeState extends State<_ContinuousMode>
       duration: const Duration(milliseconds: 200),
       curve: Curves.ease,
     );
+  }
+
+  int _mergedImageOffsetBeforeSegment(int segmentIndex) {
+    var offset = 0;
+    for (var i = 0; i < segmentIndex; i++) {
+      offset += _segments![i].images.length;
+    }
+    return offset;
+  }
+
+  void _scrollToMergedIndex(int itemIndex) {
+    _futurePosition = null;
+    if (reader.enablePageAnimation(reader.cid, reader.type)) {
+      itemScrollController.scrollTo(
+        index: itemIndex,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.ease,
+      );
+    } else {
+      itemScrollController.jumpTo(index: itemIndex);
+    }
+  }
+
+  bool _scrollToMergedChapter(int chapter, {required bool toLastPage}) {
+    final segments = _segments;
+    if (segments == null) return false;
+    for (var i = 0; i < segments.length; i++) {
+      final segment = segments[i];
+      if (segment.chapter != chapter || segment.images.isEmpty) {
+        continue;
+      }
+      final pageIndex = toLastPage ? segment.images.length - 1 : 0;
+      final itemIndex = 1 + _mergedImageOffsetBeforeSegment(i) + pageIndex;
+      _scrollToMergedIndex(itemIndex);
+      return true;
+    }
+    return false;
+  }
+
+  @override
+  bool toAdjacentChapter({required bool next, bool toLastPage = false}) {
+    if (!_mergeEnabled || !mounted) return false;
+    final segments = _segments;
+    if (segments == null || segments.isEmpty) return false;
+    final currentIndex = segments.indexWhere(
+      (segment) => segment.chapter == reader.chapter,
+    );
+    if (currentIndex < 0) return false;
+
+    if (!next) {
+      for (var i = currentIndex - 1; i >= 0; i--) {
+        final segment = segments[i];
+        if (segment.images.isEmpty) continue;
+        _pendingScrollChapter = null;
+        final pageIndex = toLastPage ? segment.images.length - 1 : 0;
+        _scrollToMergedIndex(
+          1 + _mergedImageOffsetBeforeSegment(i) + pageIndex,
+        );
+        return true;
+      }
+      return false;
+    }
+
+    for (var i = currentIndex + 1; i < segments.length; i++) {
+      final segment = segments[i];
+      if (segment.images.isEmpty) continue;
+      _scrollToMergedIndex(1 + _mergedImageOffsetBeforeSegment(i));
+      return true;
+    }
+
+    final lastChapter = segments.last.chapter;
+    if (lastChapter >= reader.maxChapter ||
+        reader.isLastChapterOfGroupAt(lastChapter)) {
+      return false;
+    }
+    _pendingScrollChapter = lastChapter + 1;
+    _pendingScrollToLastPage = false;
+    if (_nextChapterError != null) {
+      _retryLoadNextChapter();
+    } else if (!_loadingNextChapter) {
+      unawaited(_loadNextChapter());
+    }
+    return true;
   }
 
   @override

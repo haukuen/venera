@@ -540,6 +540,26 @@ class _ReaderState extends State<Reader>
 
   bool get isLastChapterOfGroup => isLastChapterOfGroupAt(chapter);
 
+  @override
+  bool toNextChapter() {
+    if (_imageViewController?.toAdjacentChapter(next: true) ?? false) {
+      return true;
+    }
+    return super.toNextChapter();
+  }
+
+  @override
+  bool toPrevChapter({bool toLastPage = false}) {
+    if (_imageViewController?.toAdjacentChapter(
+          next: false,
+          toLastPage: toLastPage,
+        ) ??
+        false) {
+      return true;
+    }
+    return super.toPrevChapter(toLastPage: toLastPage);
+  }
+
   /// Get the size of the reader.
   /// The size is not always the same as the size of the screen.
   Size get size {
@@ -958,6 +978,10 @@ enum ReaderMode {
 
 abstract interface class _ImageViewController {
   void toPage(int page);
+
+  /// Moves to the adjacent chapter inside the current view when possible.
+  /// Returns true if the view handled the navigation.
+  bool toAdjacentChapter({required bool next, bool toLastPage = false});
 
   Future<void> animateToPage(int page);
 
