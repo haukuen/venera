@@ -300,6 +300,20 @@ class _ReaderSettingsState extends State<ReaderSettings> {
           ),
         ),
         SliverAnimatedVisibility(
+          visible: appdata.settings['readerMode'] == 'continuousTopToBottom',
+          child: _SwitchSetting(
+            title: "Merge next chapter in continuous mode".tl,
+            subtitle: "Load the next chapter after the current one".tl,
+            settingKey: "continuousMergeNextChapter",
+            onChanged: () {
+              widget.onChanged?.call("continuousMergeNextChapter");
+            },
+            comicId: isEnabledSpecificSettings ? widget.comicId : null,
+            comicSource: isEnabledSpecificSettings ? widget.comicSource : null,
+            useDeviceSettings: useDeviceSpecificSettings,
+          ),
+        ),
+        SliverAnimatedVisibility(
           visible: appdata.settings['readerMode']!.startsWith('continuous'),
           child: _SliderSetting(
             title: "Mouse scroll speed".tl,

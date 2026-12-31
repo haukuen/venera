@@ -372,6 +372,11 @@ class _GalleryModeState extends State<_GalleryMode>
   }
 
   @override
+  bool toAdjacentChapter({required bool next, bool toLastPage = false}) {
+    return false;
+  }
+
+  @override
   void handleDoubleTap(Offset location) {
     if (appdata.settings['quickCollectImage'] == 'DoubleTap') {
       context.readerScaffold.addImageFavorite();

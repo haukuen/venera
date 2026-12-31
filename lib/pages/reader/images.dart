@@ -1,5 +1,90 @@
 part of 'reader.dart';
 
+class _ChapterPagesResult {
+  const _ChapterPagesResult.success(this.images, {required this.fromCache})
+    : error = null;
+
+  const _ChapterPagesResult.failure(this.error)
+    : images = null,
+      fromCache = false;
+
+  final List<String>? images;
+
+  final String? error;
+
+  final bool fromCache;
+}
+
+String _chapterEid(_ReaderState reader, int chapter) =>
+    reader.widget.chapters?.ids.elementAtOrNull(chapter - 1) ?? '0';
+
+String _comicPagesCacheKey(_ReaderState reader, int chapter) =>
+    "loadComicPages@${reader.type.sourceKey}@${reader.cid}@${_chapterEid(reader, chapter)}";
+
+Future<void> _saveChapterPagesCache(String key, List<String> images) async {
+  try {
+    var data = utf8.encode(jsonEncode(images));
+    await CacheManager().writeCache(key, data);
+  } catch (e) {
+    Log.warning("Reader", "Failed to save pages cache: $e");
+  }
+}
+
+Future<void> _deleteChapterPagesCache(_ReaderState reader, int chapter) {
+  return CacheManager().delete(_comicPagesCacheKey(reader, chapter));
+}
+
+/// Loads the image list for [chapter] from local storage, the pages cache or
+/// the comic source. Used by both the single-chapter loader and the merged
+/// continuous mode which preloads the next chapter.
+Future<_ChapterPagesResult> _loadChapterPages(
+  _ReaderState reader,
+  int chapter,
+) async {
+  try {
+    if (reader.type == ComicType.local ||
+        LocalManager().isDownloaded(
+          reader.cid,
+          reader.type,
+          chapter,
+          reader.widget.chapters,
+        )) {
+      var images = await LocalManager().getImages(
+        reader.cid,
+        reader.type,
+        chapter,
+      );
+      return _ChapterPagesResult.success(images, fromCache: false);
+    }
+
+    var cacheKey = _comicPagesCacheKey(reader, chapter);
+    var cacheFile = await CacheManager().findCache(cacheKey);
+    if (cacheFile != null) {
+      try {
+        var cacheData = await cacheFile.readAsBytes();
+        var cacheList = (jsonDecode(utf8.decode(cacheData)) as List)
+            .cast<String>();
+        return _ChapterPagesResult.success(cacheList, fromCache: true);
+      } catch (_) {
+        // Cache corrupted, fall through to network request
+      }
+    }
+
+    var cp = reader.widget.chapters?.ids.elementAtOrNull(chapter - 1);
+    var res = await reader.type.comicSource!.loadComicPages!(
+      reader.widget.cid,
+      cp,
+    );
+    if (res.error) {
+      return _ChapterPagesResult.failure(res.errorMessage);
+    }
+    unawaited(_saveChapterPagesCache(cacheKey, res.data));
+    return _ChapterPagesResult.success(res.data, fromCache: false);
+  } catch (e) {
+    return _ChapterPagesResult.failure(e.toString());
+  }
+}
+
 class _ReaderImages extends StatefulWidget {
   const _ReaderImages({super.key});
 
@@ -21,20 +106,29 @@ class _ReaderImagesState extends State<_ReaderImages> {
 
   late _ReaderState reader;
 
-  void _savePagesCache(String key, List<String> images) async {
-    try {
-      var data = utf8.encode(jsonEncode(images));
-      await CacheManager().writeCache(key, data);
-    } catch (e) {
-      Log.warning("Reader", "Failed to save pages cache: $e");
-    }
-  }
+  int _loadGeneration = 0;
+
+  int _seenChapterSession = -1;
 
   @override
   void initState() {
     reader = context.reader;
+    _seenChapterSession = reader.chapterSession;
     reader.isLoading = true;
     super.initState();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ReaderImages oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    reader = context.reader;
+    if (reader.chapterSession != _seenChapterSession) {
+      _seenChapterSession = reader.chapterSession;
+      _loadGeneration++;
+      inProgress = false;
+      error = null;
+      _pagesFromCache = false;
+    }
   }
 
   @override
@@ -48,9 +142,7 @@ class _ReaderImagesState extends State<_ReaderImages> {
     _pagesFromCache = false;
     // Drop the suspect cache, otherwise the reload would read the same
     // expired URLs again.
-    CacheManager().delete(
-      "loadComicPages@${reader.type.sourceKey}@${reader.cid}@${reader.eid}",
-    );
+    unawaited(_deleteChapterPagesCache(reader, reader.chapter));
     setState(() {
       error = null;
       reader.isLoading = true;
@@ -69,93 +161,32 @@ class _ReaderImagesState extends State<_ReaderImages> {
   void load() async {
     if (inProgress) return;
     inProgress = true;
-    if (reader.type == ComicType.local ||
-        (LocalManager().isDownloaded(
-          reader.cid,
-          reader.type,
-          reader.chapter,
-          reader.widget.chapters,
-        ))) {
-      try {
-        var images = await LocalManager().getImages(
-          reader.cid,
-          reader.type,
-          reader.chapter,
-        );
-        if (!mounted) return;
-        setState(() {
-          reader.images = images;
-          _pagesFromCache = false;
-          reader.isLoading = false;
-          inProgress = false;
-          _handleJumpToLastPage();
-          Future.microtask(() {
-            reader.updateHistory();
-          });
-        });
-      } catch (e) {
-        if (!mounted) return;
-        setState(() {
-          error = e.toString();
-          reader.isLoading = false;
-          inProgress = false;
-        });
-      }
+    final generation = ++_loadGeneration;
+    final chapter = reader.chapter;
+    final result = await _loadChapterPages(reader, chapter);
+    if (!mounted ||
+        generation != _loadGeneration ||
+        chapter != reader.chapter) {
+      return;
+    }
+    if (result.error != null) {
+      setState(() {
+        error = result.error;
+        reader.isLoading = false;
+        inProgress = false;
+      });
     } else {
-      var cp = reader.widget.chapters?.ids.elementAtOrNull(reader.chapter - 1);
-      var cacheKey =
-          "loadComicPages@${reader.type.sourceKey}@${reader.cid}@${reader.eid}";
-
-      // Try cache first
-      var cacheFile = await CacheManager().findCache(cacheKey);
-      if (cacheFile != null) {
-        try {
-          var cacheData = await cacheFile.readAsBytes();
-          var cacheList = (jsonDecode(utf8.decode(cacheData)) as List)
-              .cast<String>();
-          if (!mounted) return;
-          setState(() {
-            reader.images = cacheList;
-            _pagesFromCache = true;
-            reader.isLoading = false;
-            inProgress = false;
-            _handleJumpToLastPage();
-            Future.microtask(() {
-              reader.updateHistory();
-            });
-          });
-          context.readerScaffold.update();
-          return;
-        } catch (_) {
-          // Cache corrupted, fall through to network request
-        }
-      }
-
-      var res = await reader.type.comicSource!.loadComicPages!(
-        reader.widget.cid,
-        cp,
-      );
-      if (!mounted) return;
-      if (res.error) {
-        setState(() {
-          error = res.errorMessage;
-          reader.isLoading = false;
-          inProgress = false;
+      setState(() {
+        reader.images = result.images;
+        reader.currentChapterPagesFromCache = result.fromCache;
+        _pagesFromCache = result.fromCache;
+        reader.isLoading = false;
+        inProgress = false;
+        _handleJumpToLastPage();
+        Future.microtask(() {
+          reader.updateHistory();
         });
-      } else {
-        // Save to cache in background
-        _savePagesCache(cacheKey, res.data);
-        setState(() {
-          reader.images = res.data;
-          _pagesFromCache = false;
-          reader.isLoading = false;
-          inProgress = false;
-          _handleJumpToLastPage();
-          Future.microtask(() {
-            reader.updateHistory();
-          });
-        });
-      }
+      });
     }
     if (!mounted) return;
     context.readerScaffold.update();

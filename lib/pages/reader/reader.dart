@@ -194,6 +194,19 @@ class _ReaderState extends State<Reader>
   @override
   bool isLoading = false;
 
+  bool currentChapterPagesFromCache = false;
+
+  /// Whether the next chapter should be seamlessly appended in continuous
+  /// top-to-bottom mode.
+  bool get mergeNextChapterEnabled =>
+      mode == ReaderMode.continuousTopToBottom &&
+      appdata.settings.getReaderSetting(
+            cid,
+            type.sourceKey,
+            'continuousMergeNextChapter',
+          ) ==
+          true;
+
   var focusNode = FocusNode();
 
   _ReaderScaffoldState? _scaffoldState;
@@ -321,7 +334,13 @@ class _ReaderState extends State<Reader>
             builder: (context) {
               return _ReaderScaffold(
                 child: _ReaderGestureDetector(
-                  child: _ReaderImages(key: Key(chapter.toString())),
+                  child: _ReaderImages(
+                    key: Key(
+                      mergeNextChapterEnabled
+                          ? 'merged_continuous'
+                          : chapter.toString(),
+                    ),
+                  ),
                 ),
               );
             },
@@ -483,7 +502,7 @@ class _ReaderState extends State<Reader>
     }
   }
 
-  bool get isFirstChapterOfGroup {
+  bool isFirstChapterOfGroupAt(int chapter) {
     if (widget.chapters?.isGrouped ?? false) {
       int c = chapter - 1;
       int g = 1;
@@ -500,7 +519,7 @@ class _ReaderState extends State<Reader>
     return chapter == 1;
   }
 
-  bool get isLastChapterOfGroup {
+  bool isLastChapterOfGroupAt(int chapter) {
     if (widget.chapters?.isGrouped ?? false) {
       int c = chapter;
       int g = 1;
@@ -515,6 +534,30 @@ class _ReaderState extends State<Reader>
       }
     }
     return chapter == maxChapter;
+  }
+
+  bool get isFirstChapterOfGroup => isFirstChapterOfGroupAt(chapter);
+
+  bool get isLastChapterOfGroup => isLastChapterOfGroupAt(chapter);
+
+  @override
+  bool toNextChapter() {
+    if (_imageViewController?.toAdjacentChapter(next: true) ?? false) {
+      return true;
+    }
+    return super.toNextChapter();
+  }
+
+  @override
+  bool toPrevChapter({bool toLastPage = false}) {
+    if (_imageViewController?.toAdjacentChapter(
+          next: false,
+          toLastPage: toLastPage,
+        ) ??
+        false) {
+      return true;
+    }
+    return super.toPrevChapter(toLastPage: toLastPage);
   }
 
   /// Get the size of the reader.
@@ -719,6 +762,10 @@ abstract mixin class _ReaderLocation {
 
   int chapter = 1;
 
+  /// Incremented on explicit chapter changes so views keyed by chapter can be
+  /// rebuilt even when the chapter key itself is stable (merged scrolling).
+  int chapterSession = 0;
+
   int get maxPage;
 
   /// Total pages including chapter comments page (for internal page control).
@@ -727,6 +774,8 @@ abstract mixin class _ReaderLocation {
   int get maxChapter;
 
   bool get isLoading;
+
+  set isLoading(bool value);
 
   String get cid;
 
@@ -816,6 +865,8 @@ abstract mixin class _ReaderLocation {
   bool toChapter(int c, {bool toLastPage = false}) {
     if (_validateChapter(c) && !isLoading) {
       chapter = c;
+      chapterSession++;
+      isLoading = true;
       // Drop the previous chapter's images before touching `page`. Otherwise
       // the page setter records a history entry for the new chapter using the
       // old chapter's image list/maxPage, which can overwrite real progress if
@@ -927,6 +978,10 @@ enum ReaderMode {
 
 abstract interface class _ImageViewController {
   void toPage(int page);
+
+  /// Moves to the adjacent chapter inside the current view when possible.
+  /// Returns true if the view handled the navigation.
+  bool toAdjacentChapter({required bool next, bool toLastPage = false});
 
   Future<void> animateToPage(int page);
 
