@@ -1,6 +1,8 @@
 import 'dart:io';
 
+import 'package:dio/io.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:webdav_client/webdav_client.dart' as webdav;
 import 'package:venera/foundation/app.dart';
 import 'package:venera/foundation/appdata.dart';
 import 'package:venera/foundation/comic_type.dart';
@@ -250,6 +252,88 @@ void main() {
 
       expect(result.success, isTrue);
       expect(fakeOps.deletedRemotePaths, ['/venera_backup/A.cbz']);
+    });
+  });
+
+  group('WebDavComicBackupOps', () {
+    test('keeps special characters and .cbz in remote request paths', () async {
+      const fileName = 'Vol #1 100%_2026-06-19.cbz';
+      const encodedPath =
+          '/dav/venera_backup/Vol%20%231%20100%25_2026-06-19.cbz';
+      final requests = <String>[];
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((request) async {
+        await request.drain<void>();
+        requests.add('${request.method} ${request.uri.path}');
+        switch (request.method) {
+          case 'OPTIONS':
+            request.response.statusCode = 200;
+          case 'MKCOL':
+            request.response.statusCode = 201;
+          case 'PUT':
+            request.response.statusCode = 201;
+          case 'DELETE':
+            request.response.statusCode = 204;
+          case 'GET':
+            request.response
+              ..statusCode = 200
+              ..write('cbz');
+          case 'PROPFIND':
+            request.response
+              ..statusCode = 207
+              ..headers.contentType = ContentType('application', 'xml')
+              ..write(
+                '<D:multistatus xmlns:D="DAV:">'
+                '<D:response><D:href>/dav/venera_backup/</D:href>'
+                '<D:propstat><D:prop>'
+                '<D:resourcetype><D:collection/></D:resourcetype>'
+                '</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>'
+                '</D:response>'
+                '<D:response><D:href>$encodedPath</D:href>'
+                '<D:propstat><D:prop><D:resourcetype/>'
+                '<D:getcontentlength>3</D:getcontentlength>'
+                '</D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat>'
+                '</D:response>'
+                '</D:multistatus>',
+              );
+          default:
+            request.response.statusCode = 404;
+        }
+        await request.response.close();
+      });
+      final ops = WebDavComicBackupOps(
+        clientFactory: (config) => webdav.newClient(
+          config.url,
+          user: config.user,
+          password: config.pass,
+          adapter: IOHttpClientAdapter(createHttpClient: () => HttpClient()),
+        ),
+      );
+      final config = BackupConfig(
+        url: 'http://127.0.0.1:${server.port}/dav',
+        user: 'u',
+        pass: 'p',
+        remotePath: '/venera_backup/',
+      );
+      final source = File('${App.cachePath}/special_source.cbz')
+        ..writeAsStringSync('cbz');
+      final restored = File('${App.cachePath}/special_restored.cbz');
+
+      await ops.uploadFile(config, source.path, '/venera_backup/$fileName');
+      expect(requests.where((r) => r.startsWith('PUT ')), ['PUT $encodedPath']);
+
+      final listed = await ops.list(config);
+      expect(listed.map((file) => file.name), [fileName]);
+
+      await ops.downloadFile(config, '/venera_backup/$fileName', restored.path);
+      expect(restored.readAsStringSync(), 'cbz');
+      expect(requests.where((r) => r.startsWith('GET ')), ['GET $encodedPath']);
+
+      await ops.deleteFile(config, '/venera_backup/$fileName');
+      expect(requests.where((r) => r.startsWith('DELETE ')), [
+        'DELETE $encodedPath',
+      ]);
     });
   });
 }
