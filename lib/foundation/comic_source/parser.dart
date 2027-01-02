@@ -84,6 +84,32 @@ bool compareSemVer(String ver1, String ver2) {
   return v14.compareTo(v24) > 0;
 }
 
+/// Whether [downloadedVersion] should be accepted as the result of an update.
+///
+/// With an expected version from the source list, only that version or a
+/// version strictly newer than [currentVersion] is accepted, so a stale mirror
+/// serving the installed version is rejected. Without an expected version
+/// (manual update), reinstalling the same version is allowed.
+bool isUpdateEffectiveVersion(
+  String downloadedVersion,
+  String currentVersion,
+  String? expectedVersion,
+) {
+  if (expectedVersion != null) {
+    if (downloadedVersion == expectedVersion) {
+      return true;
+    }
+    if (downloadedVersion == currentVersion) {
+      return false;
+    }
+    return compareSemVer(downloadedVersion, currentVersion);
+  }
+  if (downloadedVersion == currentVersion) {
+    return true;
+  }
+  return compareSemVer(downloadedVersion, currentVersion);
+}
+
 class ComicSourceParseException implements Exception {
   final String message;
 
@@ -102,6 +128,11 @@ class ComicSourceParser {
   String? _name;
 
   Future<ComicSource> createAndParse(String js, String fileName) async {
+    fileName = fileName.split(RegExp(r'[/\\]')).last;
+    fileName = fileName.replaceAll(RegExp(r'[<>:"|?*]'), '_');
+    if (fileName.isEmpty || fileName == '.' || fileName == '..') {
+      throw ComicSourceParseException("Invalid file name: $fileName");
+    }
     if (!fileName.endsWith("js")) {
       fileName = "$fileName.js";
     }

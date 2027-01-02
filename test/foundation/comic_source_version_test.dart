@@ -43,6 +43,23 @@ void main() {
     });
   });
 
+  group('isUpdateEffectiveVersion', () {
+    test('rejects stale same-version download while an update is pending', () {
+      expect(isUpdateEffectiveVersion('2.0.0', '1.0.0', '2.0.0'), isTrue);
+      expect(isUpdateEffectiveVersion('1.5.0', '1.0.0', '2.0.0'), isTrue);
+      expect(isUpdateEffectiveVersion('1.0.0', '1.0.0', '2.0.0'), isFalse);
+      expect(isUpdateEffectiveVersion('0.9.0', '1.0.0', '2.0.0'), isFalse);
+      expect(isUpdateEffectiveVersion('bad', '1.0.0', '2.0.0'), isFalse);
+    });
+
+    test('allows reinstalling the same version on manual update', () {
+      expect(isUpdateEffectiveVersion('1.0.0', '1.0.0', null), isTrue);
+      expect(isUpdateEffectiveVersion('1.1.0', '1.0.0', null), isTrue);
+      expect(isUpdateEffectiveVersion('0.9.0', '1.0.0', null), isFalse);
+      expect(isUpdateEffectiveVersion('bad', '1.0.0', null), isFalse);
+    });
+  });
+
   group('ComicSourceManager update state', () {
     final manager = ComicSourceManager();
 
