@@ -810,7 +810,15 @@ class LocalFavoritesManager with ChangeNotifier {
     notifyListeners();
   }
 
-  void batchMoveFavorites(
+  void _rollbackQuietly() {
+    try {
+      _db.execute("ROLLBACK");
+    } catch (_) {
+      // Ignore rollback failures: the original error is more useful.
+    }
+  }
+
+  bool batchMoveFavorites(
     String sourceFolder,
     String targetFolder,
     List<FavoriteItem> items,
@@ -847,10 +855,10 @@ class LocalFavoritesManager with ChangeNotifier {
         displayOrder++;
       }
       notifyListeners();
-    } catch (e) {
-      Log.error("Batch Move Favorites", e.toString());
-      _db.execute("ROLLBACK");
-      return;
+    } catch (e, s) {
+      Log.error("Batch Move Favorites", e, s);
+      _rollbackQuietly();
+      return false;
     }
     _db.execute("COMMIT");
 
@@ -860,9 +868,10 @@ class LocalFavoritesManager with ChangeNotifier {
     refreshHashedIds();
 
     notifyListeners();
+    return true;
   }
 
-  void batchCopyFavorites(
+  bool batchCopyFavorites(
     String sourceFolder,
     String targetFolder,
     List<FavoriteItem> items,
@@ -891,10 +900,10 @@ class LocalFavoritesManager with ChangeNotifier {
         displayOrder++;
       }
       notifyListeners();
-    } catch (e) {
-      Log.error("Batch Copy Favorites", e.toString());
-      _db.execute("ROLLBACK");
-      return;
+    } catch (e, s) {
+      Log.error("Batch Copy Favorites", e, s);
+      _rollbackQuietly();
+      return false;
     }
 
     _db.execute("COMMIT");
@@ -904,6 +913,7 @@ class LocalFavoritesManager with ChangeNotifier {
     refreshHashedIds();
 
     notifyListeners();
+    return true;
   }
 
   /// delete a folder
@@ -941,7 +951,7 @@ class LocalFavoritesManager with ChangeNotifier {
     notifyListeners();
   }
 
-  void batchDeleteComics(String folder, List<FavoriteItem> comics) {
+  bool batchDeleteComics(String folder, List<FavoriteItem> comics) {
     _db.execute("BEGIN TRANSACTION");
     try {
       for (var comic in comics) {
@@ -959,19 +969,20 @@ class LocalFavoritesManager with ChangeNotifier {
       } else {
         counts[folder] = count(folder);
       }
-    } catch (e) {
-      Log.error("Batch Delete Comics", e.toString());
-      _db.execute("ROLLBACK");
-      return;
+    } catch (e, s) {
+      Log.error("Batch Delete Comics", e, s);
+      _rollbackQuietly();
+      return false;
     }
     _db.execute("COMMIT");
     for (var comic in comics) {
       reduceHashedId(comic.id, comic.type.value);
     }
     notifyListeners();
+    return true;
   }
 
-  void batchDeleteComicsInAllFolders(List<ComicID> comics) {
+  bool batchDeleteComicsInAllFolders(List<ComicID> comics) {
     _db.execute("BEGIN TRANSACTION");
     var folderNames = _getFolderNamesWithDB();
     try {
@@ -987,10 +998,10 @@ class LocalFavoritesManager with ChangeNotifier {
           );
         }
       }
-    } catch (e) {
-      Log.error("Batch Delete Comics in All Folders", e.toString());
-      _db.execute("ROLLBACK");
-      return;
+    } catch (e, s) {
+      Log.error("Batch Delete Comics in All Folders", e, s);
+      _rollbackQuietly();
+      return false;
     }
     _db.execute("COMMIT");
     initCounts();
@@ -999,6 +1010,7 @@ class LocalFavoritesManager with ChangeNotifier {
       _hashedIds.remove(hash);
     }
     notifyListeners();
+    return true;
   }
 
   Future<int> removeInvalid() async {
@@ -1024,7 +1036,7 @@ class LocalFavoritesManager with ChangeNotifier {
     await init();
   }
 
-  void reorder(List<FavoriteItem> newFolder, String folder) async {
+  bool reorder(List<FavoriteItem> newFolder, String folder) {
     if (!existsFolder(folder)) {
       throw Exception("Failed to reorder: folder not found");
     }
@@ -1040,13 +1052,14 @@ class LocalFavoritesManager with ChangeNotifier {
           [i, newFolder[i].id, newFolder[i].type.value],
         );
       }
-    } catch (e) {
-      Log.error("Reorder", e.toString());
-      _db.execute("ROLLBACK");
-      return;
+    } catch (e, s) {
+      Log.error("Reorder", e, s);
+      _rollbackQuietly();
+      return false;
     }
     _db.execute("COMMIT");
     notifyListeners();
+    return true;
   }
 
   void rename(String before, String after) {

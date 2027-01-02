@@ -103,10 +103,13 @@ class FileDownloader {
   }
 
   void _reportStatus(StreamController<DownloadingStatus> stream) {
-    stream.add(DownloadingStatus(_currentBytes, _fileSize, 0));
+    if (!stream.isClosed) {
+      stream.add(DownloadingStatus(_currentBytes, _fileSize, 0));
+    }
   }
 
   void _download(StreamController<DownloadingStatus> resultStream) async {
+    Timer? statusTimer;
     try {
       var proxy = await getProxy();
       _dio.httpClientAdapter = IOHttpClientAdapter(
@@ -132,8 +135,8 @@ class FileDownloader {
 
       _reportStatus(resultStream);
 
-      Timer.periodic(const Duration(seconds: 1), (timer) {
-        if (_canceled || _currentBytes >= _fileSize) {
+      statusTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+        if (_canceled || _currentBytes >= _fileSize || resultStream.isClosed) {
           timer.cancel();
           return;
         }
@@ -171,17 +174,27 @@ class FileDownloader {
       resultStream.add(DownloadingStatus(_currentBytes, _fileSize, 0, true));
       resultStream.close();
     } catch (e, s) {
+      statusTimer?.cancel();
       await _file?.close();
       _file = null;
-      resultStream.addError(e, s);
-      resultStream.close();
+      if (!resultStream.isClosed) {
+        resultStream.addError(e, s);
+        resultStream.close();
+      }
+    } finally {
+      statusTimer?.cancel();
     }
   }
 
   Future<void> _scheduleDownload() async {
     var tasks = <Future>[];
+    Object? firstError;
+    StackTrace? firstStackTrace;
     while (true) {
       if (_canceled) return;
+      if (firstError != null) {
+        break;
+      }
       if (tasks.length >= maxConcurrent) {
         await Future.any(tasks);
       }
@@ -196,15 +209,29 @@ class FileDownloader {
       block.downloading = true;
       var task = _fetchBlock(block);
       task.then(
-        (value) => tasks.remove(task),
-        onError: (e) {
-          if (_canceled) return;
-          throw e;
+        (value) {
+          tasks.remove(task);
+        },
+        onError: (Object e, StackTrace s) {
+          // Record the error instead of rethrowing: rethrowing from onError
+          // creates an unhandled future while Future.wait(tasks) will surface
+          // the same failure below.
+          tasks.remove(task);
+          firstError ??= e;
+          firstStackTrace ??= s;
         },
       );
       tasks.add(task);
     }
+    // Let in-flight block tasks finish before returning so the caller does not
+    // close the file while a block is still writing to it.
     await Future.wait(tasks);
+    if (firstError != null) {
+      Error.throwWithStackTrace(
+        firstError!,
+        firstStackTrace ?? StackTrace.current,
+      );
+    }
   }
 
   Future<void> _fetchBlock(_DownloadBlock block) async {

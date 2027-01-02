@@ -15,6 +15,16 @@ void cliPrint(Map<String, dynamic> data) {
 }
 
 Future<void> runHeadlessMode(List<String> args) async {
+  try {
+    await _runHeadlessMode(args);
+  } catch (e, s) {
+    Log.error("Headless", e, s);
+    cliPrint({'status': 'error', 'message': e.toString()});
+    exit(1);
+  }
+}
+
+Future<void> _runHeadlessMode(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   if (args.contains('--ignore-disheadless-log')) {
     Log.isMuted = true;

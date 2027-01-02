@@ -216,7 +216,7 @@ class JsEngine with _JSEngineApi, JsUiApi, Init {
       }
       return null;
     } catch (e, s) {
-      Log.error("Failed to handle message: $message\n$e\n$s", "JsEngine");
+      Log.error("JsEngine", "Failed to handle message: $message\n$e\n$s");
       rethrow;
     }
   }

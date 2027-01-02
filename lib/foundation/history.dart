@@ -400,7 +400,7 @@ class HistoryManager with ChangeNotifier {
         }
         _db.execute('COMMIT;');
       } catch (e) {
-        _db.execute('ROLLBACK;');
+        _rollbackQuietly();
         rethrow;
       }
     }
@@ -430,7 +430,7 @@ class HistoryManager with ChangeNotifier {
       }
       _db.execute('COMMIT;');
     } catch (e) {
-      _db.execute('ROLLBACK;');
+      _rollbackQuietly();
       rethrow;
     }
     _deleteRevision++;
@@ -574,12 +574,21 @@ class HistoryManager with ChangeNotifier {
       }
       _db.execute('COMMIT;');
     } catch (e) {
-      _db.execute('ROLLBACK;');
+      _rollbackQuietly();
       rethrow;
     }
     _deleteRevision++;
     updateCache();
     notifyListeners();
+  }
+
+  /// Roll back the current transaction without masking the original error.
+  void _rollbackQuietly() {
+    try {
+      _db.execute('ROLLBACK;');
+    } catch (_) {
+      // Ignore rollback failures: the original error is more useful.
+    }
   }
 
   /// Refresh history info from comic source.

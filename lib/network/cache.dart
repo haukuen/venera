@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:venera/foundation/log.dart';
 import 'package:venera/network/app_dio.dart';
 
 class NetworkCache {
@@ -120,20 +121,26 @@ class NetworkCacheManager implements Interceptor {
         ),
       );
     } else if (diff < const Duration(hours: 2)) {
-      var o = options.copyWith(method: "HEAD");
-      var dio = AppDio();
-      var response = await dio.fetch(o);
-      if (response.statusCode == 200 &&
-          compareHeaders(cache.responseHeaders, response.headers.map)) {
-        return handler.resolve(
-          Response(
-            requestOptions: options,
-            data: cache.data,
-            headers: Headers.fromMap(cache.responseHeaders)
-              ..set('venera-cache', 'true'),
-            statusCode: 200,
-          ),
-        );
+      try {
+        var o = options.copyWith(method: "HEAD");
+        var dio = AppDio();
+        var response = await dio.fetch(o);
+        if (response.statusCode == 200 &&
+            compareHeaders(cache.responseHeaders, response.headers.map)) {
+          return handler.resolve(
+            Response(
+              requestOptions: options,
+              data: cache.data,
+              headers: Headers.fromMap(cache.responseHeaders)
+                ..set('venera-cache', 'true'),
+              statusCode: 200,
+            ),
+          );
+        }
+      } catch (e) {
+        // Cache revalidation is best effort: a failed HEAD must not fail the
+        // actual request, just fall through to a fresh GET.
+        Log.warning("Network", "Cache revalidation failed: $e");
       }
     }
     removeCache(options.uri);

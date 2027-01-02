@@ -323,11 +323,7 @@ abstract class MultiPageLoadingState<T extends StatefulWidget, S extends Object>
             data!.addAll(value.data);
           });
         } else {
-          var message = value.errorMessage ?? "Network Error";
-          if (message.length > 20) {
-            message = "${message.substring(0, 20)}...";
-          }
-          context.showMessage(message: message);
+          context.showMessage(message: value.errorMessage ?? "Network Error");
         }
       }
     });

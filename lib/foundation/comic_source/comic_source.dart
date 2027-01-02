@@ -240,13 +240,20 @@ class ComicSource {
       _haveWaitingTask = false;
     }
     _isSaving = true;
-    var file = File("${App.dataPath}/comic_source/$key.data");
-    if (!await file.exists()) {
-      await file.create(recursive: true);
+    try {
+      var file = File("${App.dataPath}/comic_source/$key.data");
+      if (!await file.exists()) {
+        await file.create(recursive: true);
+      }
+      await file.writeAsStringAtomic(jsonEncode(data));
+      DataSync().uploadData();
+    } catch (e, s) {
+      // Reset _isSaving in finally: without it every later saveData() call for
+      // this source would spin forever in the wait loop above.
+      Log.error("ComicSource", "Failed to save data for $key: $e", s);
+    } finally {
+      _isSaving = false;
     }
-    await file.writeAsString(jsonEncode(data));
-    _isSaving = false;
-    DataSync().uploadData();
   }
 
   Future<bool> reLogin() async {

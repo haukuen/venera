@@ -36,6 +36,14 @@ extension _FutureInit<T> on Future<T> {
 }
 
 Future<void> init() async {
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    Log.error("Flutter Error", details.toString());
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    Log.error("Unhandled Exception", error, stack);
+    return true;
+  };
   await App.init().wait();
   await SingleInstanceCookieJar.createInstance();
   try {
@@ -67,9 +75,6 @@ Future<void> init() async {
   if (App.isMobile) {
     handleLinks();
   }
-  FlutterError.onError = (details) {
-    Log.error("Unhandled Exception", "${details.exception}\n${details.stack}");
-  };
   if (App.isWindows) {
     // Report to the monitor thread that the app is running
     // https://github.com/venera-app/venera/issues/343

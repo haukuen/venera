@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:ui' as ui show Codec;
 import 'dart:ui';
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:venera/foundation/cache_manager.dart';
@@ -78,10 +79,11 @@ abstract class BaseImageProvider<T extends BaseImageProvider<T>>
         } on _ImageLoadingStopException {
           rethrow;
         } catch (e) {
-          if (e.toString().contains("Invalid Status Code: 404")) {
-            rethrow;
-          }
-          if (e.toString().contains("Invalid Status Code: 403")) {
+          final statusCode = e is DioException ? e.response?.statusCode : null;
+          if (statusCode == 404 ||
+              statusCode == 403 ||
+              e.toString().contains("Invalid Status Code: 404") ||
+              e.toString().contains("Invalid Status Code: 403")) {
             rethrow;
           }
           if (e.toString().contains("handshake")) {

@@ -269,7 +269,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
         } else {
           return r.data;
         }
-      });
+      }, isCancelled: () => !_isRunning);
       if (!_isRunning) {
         return;
       }
@@ -321,7 +321,10 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
         var file = File(FilePath.join(path!, "cover${fileType.ext}"));
         file.writeAsBytesSync(data);
         return "file://${file.path}";
-      });
+      }, isCancelled: () => !_isRunning);
+      if (!_isRunning) {
+        return;
+      }
       if (res.error) {
         Log.error("Download", res.errorMessage!);
         _setError("Error: ${res.errorMessage}");
@@ -344,7 +347,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
           } else {
             return r.data;
           }
-        });
+        }, isCancelled: () => !_isRunning);
         if (!_isRunning) {
           return;
         }
@@ -381,7 +384,7 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
             } else {
               return r.data;
             }
-          });
+          }, isCancelled: () => !_isRunning);
           if (!_isRunning) {
             return;
           }
@@ -546,12 +549,16 @@ class ImagesDownloadTask extends DownloadTask with _TransferSpeedMixin {
 Future<Res<T>> _runWithRetry<T>(
   Future<T> Function() task, {
   int retry = 3,
+  bool Function()? isCancelled,
 }) async {
   for (var i = 0; i < retry; i++) {
+    if (isCancelled?.call() ?? false) {
+      return Res<T>.error("Cancelled");
+    }
     try {
       return Res(await task());
     } catch (e) {
-      if (i == retry - 1) {
+      if (i == retry - 1 || (isCancelled?.call() ?? false)) {
         return Res.error(e.toString());
       }
       await Future.delayed(Duration(seconds: i + 1));
@@ -812,6 +819,7 @@ class ArchiveDownloadTask extends DownloadTask {
         notifyListeners();
       }
     } catch (e) {
+      await _downloader?.stop();
       _setError("Error: $e");
       return;
     }
