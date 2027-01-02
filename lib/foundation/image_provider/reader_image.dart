@@ -107,11 +107,21 @@ class ReaderImageProvider
               }
             } else {
               dynamic futureImage;
-              image.then((value) {
-                futureImage = value;
-                futureImage ??= Uint8List(0);
-              });
-              while (futureImage == null) {
+              Object? error;
+              StackTrace? stackTrace;
+              var done = false;
+              image.then(
+                (value) {
+                  futureImage = value ?? Uint8List(0);
+                  done = true;
+                },
+                onError: (Object e, StackTrace s) {
+                  error = e;
+                  stackTrace = s;
+                  done = true;
+                },
+              );
+              while (!done) {
                 try {
                   checkStop();
                 } catch (e) {
@@ -119,6 +129,12 @@ class ReaderImageProvider
                   rethrow;
                 }
                 await Future.delayed(Duration(milliseconds: 50));
+              }
+              if (error != null) {
+                Error.throwWithStackTrace(
+                  error!,
+                  stackTrace ?? StackTrace.current,
+                );
               }
               if (futureImage is Uint8List) {
                 imageBytes = futureImage;

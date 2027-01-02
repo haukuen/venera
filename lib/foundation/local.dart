@@ -562,11 +562,23 @@ class LocalManager with ChangeNotifier {
     }
   }
 
-  Future<void> saveCurrentDownloadingTasks() async {
-    var tasks = downloadingTasks.map((e) => e.toJson()).toList();
-    await File(
-      FilePath.join(App.dataPath, 'downloading_tasks.json'),
-    ).writeAsString(jsonEncode(tasks));
+  Future<void> _saveTasksQueue = Future<void>.value();
+
+  Future<void> saveCurrentDownloadingTasks() {
+    // Serialize writes and write atomically: several call sites fire and
+    // forget (addTask/completeTask), so concurrent plain writes could corrupt
+    // the file. Failures are logged and never fail this or later saves.
+    _saveTasksQueue = _saveTasksQueue.then((_) async {
+      try {
+        var tasks = downloadingTasks.map((e) => e.toJson()).toList();
+        await File(
+          FilePath.join(App.dataPath, 'downloading_tasks.json'),
+        ).writeAsStringAtomic(jsonEncode(tasks));
+      } catch (e, s) {
+        Log.error("LocalManager", "Failed to save downloading tasks: $e", s);
+      }
+    });
+    return _saveTasksQueue;
   }
 
   void restoreDownloadingTasks() {
@@ -580,9 +592,13 @@ class LocalManager with ChangeNotifier {
             downloadingTasks.add(task);
           }
         }
-      } catch (e) {
-        file.delete();
-        Log.error("LocalManager", "Failed to restore downloading tasks: $e");
+      } catch (e, s) {
+        Log.error("LocalManager", "Failed to restore downloading tasks: $e", s);
+        try {
+          file.renameSync('${file.path}.bak');
+        } catch (_) {
+          file.deleteIgnoreError();
+        }
       }
     }
   }

@@ -5,21 +5,52 @@ import 'package:flutter_qjs/flutter_qjs.dart';
 import 'package:venera/foundation/cache_manager.dart';
 import 'package:venera/foundation/comic_source/comic_source.dart';
 import 'package:venera/foundation/consts.dart';
+import 'package:venera/foundation/log.dart';
 import 'package:venera/utils/image.dart';
 
 import 'app_dio.dart';
 
 abstract class ImageDownloader {
+  /// Read a cached image, returning null when the cache entry is missing or
+  /// unreadable. A corrupted cache file is removed so the caller falls back to
+  /// the network instead of failing the image forever.
+  static Future<Uint8List?> _readCache(String cacheKey) async {
+    final cache = await CacheManager().findCache(cacheKey);
+    if (cache == null) {
+      return null;
+    }
+    try {
+      return await cache.readAsBytes();
+    } catch (e) {
+      Log.warning("Image Cache", "Failed to read cache $cacheKey: $e");
+      try {
+        await CacheManager().delete(cacheKey);
+      } catch (_) {
+        // Cache cleanup is best effort.
+      }
+      return null;
+    }
+  }
+
+  /// Cache writes are best effort: failing to persist an already-downloaded
+  /// image must not fail loading the image itself.
+  static Future<void> _writeCache(String cacheKey, List<int> data) async {
+    try {
+      await CacheManager().writeCache(cacheKey, data);
+    } catch (e) {
+      Log.warning("Image Cache", "Failed to write cache $cacheKey: $e");
+    }
+  }
+
   static Stream<ImageDownloadProgress> loadThumbnail(
     String url,
     String? sourceKey, [
     String? cid,
   ]) async* {
     final cacheKey = "$url@$sourceKey${cid != null ? '@$cid' : ''}";
-    final cache = await CacheManager().findCache(cacheKey);
+    final data = await _readCache(cacheKey);
 
-    if (cache != null) {
-      var data = await cache.readAsBytes();
+    if (data != null) {
       yield ImageDownloadProgress(
         currentBytes: data.length,
         totalBytes: data.length,
@@ -87,7 +118,7 @@ abstract class ImageDownloader {
       (configs['onResponse'] as JSInvokable).free();
     }
 
-    await CacheManager().writeCache(cacheKey, buffer);
+    await _writeCache(cacheKey, buffer);
     yield ImageDownloadProgress(
       currentBytes: buffer.length,
       totalBytes: buffer.length,
@@ -144,10 +175,9 @@ abstract class ImageDownloader {
     String eid,
   ) async* {
     final cacheKey = "$imageKey@$sourceKey@$cid@$eid";
-    final cache = await CacheManager().findCache(cacheKey);
+    final data = await _readCache(cacheKey);
 
-    if (cache != null) {
-      var data = await cache.readAsBytes();
+    if (data != null) {
       yield ImageDownloadProgress(
         currentBytes: data.length,
         totalBytes: data.length,
@@ -242,7 +272,7 @@ abstract class ImageDownloader {
           data = newData;
         }
 
-        await CacheManager().writeCache(cacheKey, data);
+        await _writeCache(cacheKey, data);
         yield ImageDownloadProgress(
           currentBytes: data.length,
           totalBytes: data.length,

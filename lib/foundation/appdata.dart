@@ -184,10 +184,16 @@ class Appdata with Init {
         }
       }
       searchHistory = List.from(json['searchHistory']);
-    } catch (e) {
-      Log.error("Appdata", "Failed to load appdata", e);
+    } catch (e, s) {
+      Log.error("Appdata", "Failed to load appdata: $e", s);
       Log.info("Appdata", "Resetting appdata");
-      file.deleteIgnoreError();
+      // Keep the unreadable file as a .bak instead of deleting user settings
+      // outright; deleting is only the fallback when the rename fails.
+      try {
+        await file.rename('${file.path}.bak');
+      } catch (_) {
+        file.deleteIgnoreError();
+      }
     }
     if ((settings["deviceId"] as String).isEmpty) {
       settings._data["deviceId"] = const Uuid().v4();
@@ -198,11 +204,15 @@ class Appdata with Init {
       if (await implicitDataFile.exists()) {
         implicitData = jsonDecode(await implicitDataFile.readAsString());
       }
-    } catch (e) {
-      Log.error("Appdata", "Failed to load implicit data", e);
+    } catch (e, s) {
+      Log.error("Appdata", "Failed to load implicit data: $e", s);
       Log.info("Appdata", "Resetting implicit data");
       var implicitDataFile = File(FilePath.join(dataPath, 'implicitData.json'));
-      implicitDataFile.deleteIgnoreError();
+      try {
+        await implicitDataFile.rename('${implicitDataFile.path}.bak');
+      } catch (_) {
+        implicitDataFile.deleteIgnoreError();
+      }
     }
   }
 }

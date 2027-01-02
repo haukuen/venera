@@ -107,6 +107,25 @@ extension FileExtension on File {
     }
   }
 
+  /// Synchronous version of [writeAsStringAtomic].
+  void writeAsStringAtomicSync(String contents, {Encoding encoding = utf8}) {
+    final tempFile = File(
+      '$path.tmp.$pid.${DateTime.now().microsecondsSinceEpoch}.'
+      '${_atomicTempSequence++}.${_atomicTempRandom.nextInt(1 << 32)}',
+    );
+    try {
+      tempFile.writeAsBytesSync(encoding.encode(contents), flush: true);
+      tempFile.renameSync(path);
+    } catch (_) {
+      try {
+        tempFile.deleteSync();
+      } catch (_) {
+        // The temporary file may not exist yet or was already renamed.
+      }
+      rethrow;
+    }
+  }
+
   /// Copy the file to the specified path using memory.
   ///
   /// This method prevents errors caused by files from different file systems.

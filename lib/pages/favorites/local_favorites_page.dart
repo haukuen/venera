@@ -733,9 +733,15 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                           "Remove this comic from all favorite folders?".tl,
                       btnColor: context.colorScheme.error,
                       onConfirm: () {
-                        LocalFavoritesManager().batchDeleteComicsInAllFolders([
-                          ComicID((c as FavoriteItem).type, c.id),
-                        ]);
+                        var ok = LocalFavoritesManager()
+                            .batchDeleteComicsInAllFolders([
+                              ComicID((c as FavoriteItem).type, c.id),
+                            ]);
+                        if (!ok) {
+                          App.rootContext.showMessage(
+                            message: "Operation failed".tl,
+                          );
+                        }
                         setState(() {});
                       },
                     );
@@ -972,6 +978,7 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                           if (selectedLocalFolders.isEmpty) {
                             return;
                           }
+                          var failed = false;
                           try {
                             if (isAllFolder) {
                               // Group by source folder; each FavoriteItem is
@@ -991,17 +998,19 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                                     continue;
                                   }
                                   if (option == 'move') {
-                                    LocalFavoritesManager().batchMoveFavorites(
-                                      srcGroup.key,
-                                      target,
-                                      srcGroup.value,
-                                    );
+                                    failed |= !LocalFavoritesManager()
+                                        .batchMoveFavorites(
+                                          srcGroup.key,
+                                          target,
+                                          srcGroup.value,
+                                        );
                                   } else {
-                                    LocalFavoritesManager().batchCopyFavorites(
-                                      srcGroup.key,
-                                      target,
-                                      srcGroup.value,
-                                    );
+                                    failed |= !LocalFavoritesManager()
+                                        .batchCopyFavorites(
+                                          srcGroup.key,
+                                          target,
+                                          srcGroup.value,
+                                        );
                                   }
                                 }
                               }
@@ -1010,28 +1019,34 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
                                   .map((e) => e as FavoriteItem)
                                   .toList();
                               for (var f in selectedLocalFolders) {
-                                LocalFavoritesManager().batchMoveFavorites(
-                                  favPage.folder as String,
-                                  f,
-                                  comics,
-                                );
+                                failed |= !LocalFavoritesManager()
+                                    .batchMoveFavorites(
+                                      favPage.folder as String,
+                                      f,
+                                      comics,
+                                    );
                               }
                             } else {
                               var comics = selectedComics.keys
                                   .map((e) => e as FavoriteItem)
                                   .toList();
                               for (var f in selectedLocalFolders) {
-                                LocalFavoritesManager().batchCopyFavorites(
-                                  favPage.folder as String,
-                                  f,
-                                  comics,
-                                );
+                                failed |= !LocalFavoritesManager()
+                                    .batchCopyFavorites(
+                                      favPage.folder as String,
+                                      f,
+                                      comics,
+                                    );
                               }
                             }
                           } catch (e) {
                             context.showMessage(
                               message: "Operation failed: $e",
                             );
+                            return;
+                          }
+                          if (failed) {
+                            context.showMessage(message: "Operation failed".tl);
                             return;
                           }
                           App.rootContext.pop();
@@ -1070,7 +1085,15 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
     var toBeDeleted = selectedComics.keys
         .map((e) => e as FavoriteItem)
         .toList();
-    LocalFavoritesManager().batchDeleteComics(widget.folder, toBeDeleted);
+    if (!LocalFavoritesManager().batchDeleteComics(
+      widget.folder,
+      toBeDeleted,
+    )) {
+      if (mounted) {
+        context.showMessage(message: "Operation failed".tl);
+      }
+      return;
+    }
     _cancel();
   }
 
@@ -1078,7 +1101,12 @@ class _LocalFavoritesPageState extends State<_LocalFavoritesPage> {
     var comics = selectedComics.keys
         .map((e) => ComicID((e as FavoriteItem).type, e.id))
         .toList();
-    LocalFavoritesManager().batchDeleteComicsInAllFolders(comics);
+    if (!LocalFavoritesManager().batchDeleteComicsInAllFolders(comics)) {
+      if (mounted) {
+        context.showMessage(message: "Operation failed".tl);
+      }
+      return;
+    }
     _cancel();
   }
 }
@@ -1121,7 +1149,11 @@ class _ReorderComicsPageState extends State<_ReorderComicsPage> {
     if (changed) {
       // Delay to ensure navigation is completed
       Future.delayed(const Duration(milliseconds: 200), () {
-        LocalFavoritesManager().reorder(comics, widget.name);
+        if (!LocalFavoritesManager().reorder(comics, widget.name)) {
+          if (App.rootContext.mounted) {
+            App.rootContext.showMessage(message: "Operation failed".tl);
+          }
+        }
       });
     }
     super.dispose();

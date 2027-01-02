@@ -23,7 +23,19 @@ class _ComicSourceEditFilePageState extends State<ComicSourceEditFilePage> {
 
   @override
   void dispose() {
-    File(widget.path).writeAsStringSync(current);
+    try {
+      File(widget.path).writeAsStringAtomicSync(current);
+    } catch (e, s) {
+      Log.error(
+        "ComicSourceEditFilePage",
+        "Failed to save ${widget.path}\n$e\n$s",
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (App.rootContext.mounted) {
+          App.rootContext.showMessage(message: "Saved Failed".tl);
+        }
+      });
+    }
     widget.onExit();
     super.dispose();
   }

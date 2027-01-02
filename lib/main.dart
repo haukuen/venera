@@ -33,6 +33,16 @@ void main(List<String> args) {
     runZonedGuarded(
       () async {
         WidgetsFlutterBinding.ensureInitialized();
+        ErrorWidget.builder = (details) {
+          return Material(
+            child: Center(
+              child: Text(
+                details.exceptionAsString(),
+                textDirection: TextDirection.ltr,
+              ),
+            ),
+          );
+        };
         await init();
         runApp(const MyApp());
         if (App.isDesktop) {
@@ -357,15 +367,6 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
             Locale('en'),
           ],
           builder: (context, widget) {
-            ErrorWidget.builder = (details) {
-              Log.error(
-                "Unhandled Exception",
-                "${details.exception}\n${details.stack}",
-              );
-              return Material(
-                child: Center(child: Text(details.exception.toString())),
-              );
-            };
             if (widget != null) {
               /// Compose the user UI font scale with the system text scale and
               /// cap the product, so a large system font size combined with the

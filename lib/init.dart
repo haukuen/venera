@@ -36,6 +36,14 @@ extension _FutureInit<T> on Future<T> {
 }
 
 Future<void> init() async {
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    Log.error("Flutter Error", details.toString());
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    Log.error("Unhandled Exception", error, stack);
+    return true;
+  };
   await App.init().wait();
   await SingleInstanceCookieJar.createInstance();
   try {
@@ -67,9 +75,6 @@ Future<void> init() async {
   if (App.isMobile) {
     handleLinks();
   }
-  FlutterError.onError = (details) {
-    Log.error("Unhandled Exception", "${details.exception}\n${details.stack}");
-  };
   if (App.isWindows) {
     // Report to the monitor thread that the app is running
     // https://github.com/venera-app/venera/issues/343
@@ -120,9 +125,19 @@ Future<void> _checkAppUpdates() async {
   if (now - lastCheck < 24 * 60 * 60 * 1000) {
     return;
   }
-  appdata.implicitData['lastCheckUpdate'] = now;
-  appdata.writeImplicitData();
-  ComicSourcePage.checkComicSourceUpdate();
+  unawaited(
+    ComicSourcePage.checkComicSourceUpdate().then<void>(
+      (count) {
+        if (count >= 0) {
+          appdata.implicitData['lastCheckUpdate'] = now;
+          appdata.writeImplicitData();
+        }
+      },
+      onError: (Object e, StackTrace s) {
+        Log.error("Init", "Failed to check comic source updates: $e\n$s");
+      },
+    ),
+  );
   if (appdata.settings['checkUpdateOnStart']) {
     await checkUpdateUi(false, true);
   }

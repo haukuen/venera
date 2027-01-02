@@ -16,6 +16,62 @@ import 'cookie_jar.dart';
 export 'package:dio/dio.dart';
 
 class MyLogInterceptor implements Interceptor {
+  static const _headerMask = "********";
+
+  static const _dataMask = "****** DATA_PROTECTED ******";
+
+  /// Headers that are always masked in logs, regardless of per-request extras.
+  static const _sensitiveHeaderKeys = {
+    'cookie',
+    'set-cookie',
+    'authorization',
+    'proxy-authorization',
+    'token',
+    'x-token',
+    'x-auth-token',
+    'x-api-key',
+  };
+
+  /// Request data fields that are always masked in logs.
+  static const _sensitiveDataKeys = {
+    'password',
+    'pass',
+    'pwd',
+    'token',
+    'cookie',
+    'authorization',
+    'secret',
+    'key',
+  };
+
+  static Map<String, dynamic> _maskHeaders(RequestOptions options) {
+    final extraMask = options.extra['maskHeadersInLog'];
+    final masked = <String, dynamic>{};
+    options.headers.forEach((key, value) {
+      final shouldMask =
+          _sensitiveHeaderKeys.contains(key.toLowerCase()) ||
+          (extraMask is Iterable && extraMask.contains(key));
+      masked[key] = shouldMask ? _headerMask : value;
+    });
+    return masked;
+  }
+
+  static Object? _maskData(RequestOptions options) {
+    if (options.extra['maskDataInLog'] == true) {
+      return _dataMask;
+    }
+    final data = options.data;
+    if (data is Map) {
+      return data.map((key, value) {
+        if (key is String && _sensitiveDataKeys.contains(key.toLowerCase())) {
+          return MapEntry(key, _headerMask);
+        }
+        return MapEntry(key, value);
+      });
+    }
+    return data;
+  }
+
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) {
     Log.error(
@@ -90,6 +146,7 @@ class MyLogInterceptor implements Interceptor {
       ),
     );
     headers.remove("cookie");
+    headers.remove("set-cookie");
     String content;
     if (response.data is List<int>) {
       try {
@@ -113,13 +170,11 @@ class MyLogInterceptor implements Interceptor {
 
   @override
   void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
-    const String headerMask = "********";
-    const String dataMask = "****** DATA_PROTECTED ******";
     Log.info(
       "Network",
       "${options.method} ${options.uri}\n"
-          "headers:\n${options.extra.containsKey("maskHeadersInLog") ? options.headers.map((key, value) => MapEntry(key, options.extra["maskHeadersInLog"].contains(key) ? headerMask : value)) : options.headers}\n"
-          "data:\n${options.extra["maskDataInLog"] == true ? dataMask : options.data}",
+          "headers:\n${_maskHeaders(options)}\n"
+          "data:\n${_maskData(options)}",
     );
     options.connectTimeout = const Duration(seconds: 15);
     options.receiveTimeout = const Duration(seconds: 15);
