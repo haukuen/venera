@@ -77,7 +77,16 @@ Future<void> _runHeadlessMode(List<String> args) async {
           'status': 'running',
           'message': 'Checking for comic source script updates...',
         });
-        await ComicSourcePage.checkComicSourceUpdate();
+        var count = await ComicSourcePage.checkComicSourceUpdate();
+        if (count < 0) {
+          cliPrint({
+            'status': 'error',
+            'message': count == -1
+                ? 'Network error while checking for comic source updates.'
+                : 'Invalid comic source list.',
+          });
+          exit(1);
+        }
         var updates = ComicSourceManager().availableUpdates;
         if (updates.isEmpty) {
           cliPrint({'status': 'success', 'message': 'No updates found.'});
@@ -92,40 +101,53 @@ Future<void> _runHeadlessMode(List<String> args) async {
             'data': {'total': total, 'current': 0, 'updated': 0, 'errors': 0},
           });
           for (var key in updates.keys) {
+            current++;
             var source = ComicSource.find(key);
-            if (source != null) {
-              current++;
-              var data = {
-                'current': current,
-                'total': total,
-                'source': {
-                  'key': source.key,
-                  'name': source.name,
-                  'version': source.version,
-                  'url': source.url,
+            if (source == null) {
+              errors++;
+              cliPrint({
+                'status': 'running',
+                'message': 'ProgressError',
+                'data': {
+                  'current': current,
+                  'total': total,
+                  'error': 'Comic source not found: $key',
                 },
-              };
-              try {
-                await ComicSourcePage.update(source, false);
-                updated++;
-                cliPrint({
-                  'status': 'running',
-                  'message': 'Progress',
-                  'data': data,
-                });
-              } catch (e) {
-                errors++;
-                cliPrint({
-                  'status': 'running',
-                  'message': 'ProgressError',
-                  'data': {...data, 'error': e.toString()},
-                });
-              }
+              });
+              continue;
+            }
+            var data = {
+              'current': current,
+              'total': total,
+              'source': {
+                'key': source.key,
+                'name': source.name,
+                'version': source.version,
+                'url': source.url,
+              },
+            };
+            try {
+              await ComicSourcePage.update(source, false);
+              updated++;
+              cliPrint({
+                'status': 'running',
+                'message': 'Progress',
+                'data': data,
+              });
+            } catch (e) {
+              errors++;
+              cliPrint({
+                'status': 'running',
+                'message': 'ProgressError',
+                'data': {...data, 'error': e.toString()},
+              });
             }
           }
           cliPrint({
-            'status': 'success',
-            'message': 'All scripts updated.',
+            'status': errors > 0 ? 'error' : 'success',
+            'message': errors > 0
+                ? 'Failed to update some scripts.'
+                : 'All scripts updated.',
             'data': {'total': total, 'updated': updated, 'errors': errors},
           });
         }

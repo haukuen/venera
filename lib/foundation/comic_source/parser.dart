@@ -1,15 +1,64 @@
 part of 'comic_source.dart';
 
+class _ParsedSemVer {
+  final List<int> parts;
+  final String? suffix;
+
+  const _ParsedSemVer(this.parts, this.suffix);
+}
+
+_ParsedSemVer? _parseSemVer(String version) {
+  var v = version.trim();
+  if (v.isEmpty) {
+    return null;
+  }
+  var buildIndex = v.indexOf('+');
+  if (buildIndex >= 0) {
+    v = v.substring(0, buildIndex);
+  }
+  String? suffix;
+  var dashIndex = v.indexOf('-');
+  if (dashIndex >= 0) {
+    suffix = v.substring(dashIndex + 1);
+    v = v.substring(0, dashIndex);
+    if (suffix.isEmpty) {
+      suffix = null;
+    }
+  }
+  var segments = v.split('.');
+  if (segments.length > 3 && suffix == null) {
+    suffix = segments.sublist(3).join('.');
+  }
+  var parts = <int>[];
+  for (var i = 0; i < 3; i++) {
+    if (i >= segments.length) {
+      parts.add(0);
+      continue;
+    }
+    var n = int.tryParse(segments[i]);
+    if (n == null) {
+      return null;
+    }
+    parts.add(n);
+  }
+  return _ParsedSemVer(parts, suffix);
+}
+
+bool isValidSemVer(String version) => _parseSemVer(version) != null;
+
 /// return true if ver1 > ver2
+///
+/// Invalid versions compare as not greater instead of throwing.
 bool compareSemVer(String ver1, String ver2) {
-  ver1 = ver1.replaceFirst("-", ".");
-  ver2 = ver2.replaceFirst("-", ".");
-  List<String> v1 = ver1.split('.');
-  List<String> v2 = ver2.split('.');
+  var v1 = _parseSemVer(ver1);
+  var v2 = _parseSemVer(ver2);
+  if (v1 == null || v2 == null) {
+    return false;
+  }
 
   for (int i = 0; i < 3; i++) {
-    int num1 = int.parse(v1[i]);
-    int num2 = int.parse(v2[i]);
+    int num1 = v1.parts[i];
+    int num2 = v2.parts[i];
 
     if (num1 > num2) {
       return true;
@@ -18,25 +67,21 @@ bool compareSemVer(String ver1, String ver2) {
     }
   }
 
-  var v14 = v1.elementAtOrNull(3);
-  var v24 = v2.elementAtOrNull(3);
+  var v14 = v1.suffix;
+  var v24 = v2.suffix;
 
-  if (v14 != v24) {
-    if (v14 == null && v24 != "hotfix") {
-      return true;
-    } else if (v14 == null) {
-      return false;
-    }
-    if (v24 == null) {
-      if (v14 == "hotfix") {
-        return true;
-      }
-      return false;
-    }
-    return v14.compareTo(v24) > 0;
+  if (v14 == v24) {
+    return false;
   }
-
-  return false;
+  if (v14 == null && v24 != "hotfix") {
+    return true;
+  } else if (v14 == null) {
+    return false;
+  }
+  if (v24 == null) {
+    return v14 == "hotfix";
+  }
+  return v14.compareTo(v24) > 0;
 }
 
 class ComicSourceParseException implements Exception {
@@ -74,16 +119,20 @@ class ComicSourceParser {
         i++;
       }
     }
-    await file.writeAsString(js);
+    await file.writeAsStringAtomic(js);
     try {
       return await parse(js, file.path);
     } catch (e) {
-      await file.delete();
+      await file.deleteIgnoreError();
       rethrow;
     }
   }
 
-  Future<ComicSource> parse(String js, String filePath) async {
+  Future<ComicSource> parse(
+    String js,
+    String filePath, {
+    bool runInit = true,
+  }) async {
     js = js.replaceAll("\r\n", "\n");
     var line1 = js
         .split('\n')
@@ -108,9 +157,17 @@ class ComicSourceParser {
     var version =
         JsEngine().runCode("this['temp'].version") ??
         (throw ComicSourceParseException('version is required'));
+    if (version is! String || !isValidSemVer(version)) {
+      throw ComicSourceParseException("Invalid version: $version");
+    }
     var minAppVersion = JsEngine().runCode("this['temp'].minAppVersion");
     var url = JsEngine().runCode("this['temp'].url");
     if (minAppVersion != null) {
+      if (minAppVersion is! String || !isValidSemVer(minAppVersion)) {
+        throw ComicSourceParseException(
+          "Invalid minAppVersion: $minAppVersion",
+        );
+      }
       if (compareSemVer(minAppVersion, App.version.split('-').first)) {
         throw ComicSourceParseException(
           "minAppVersion @version is required".tlParams({
@@ -131,51 +188,68 @@ class ComicSourceParser {
       ComicSource.sources.$_key = this['temp'];
     """);
 
-    var source = ComicSource(
-      _name!,
-      key,
-      _loadAccountConfig(),
-      _loadCategoryData(),
-      _loadCategoryComicsData(),
-      _loadFavoriteData(),
-      _loadExploreData(),
-      _loadSearchData(),
-      _parseSettings(),
-      _parseLoadComicFunc(),
-      _parseThumbnailLoader(),
-      _parseLoadComicPagesFunc(),
-      _parseImageLoadingConfigFunc(),
-      _parseThumbnailLoadingConfigFunc(),
-      filePath,
-      url ?? "",
-      version ?? "1.0.0",
-      _parseCommentsLoader(),
-      _parseSendCommentFunc(),
-      _parseChapterCommentsLoader(),
-      _parseSendChapterCommentFunc(),
-      _parseLikeFunc(),
-      _parseVoteCommentFunc(),
-      _parseLikeCommentFunc(),
-      _parseIdMatch(),
-      _parseTranslation(),
-      _parseClickTagEvent(),
-      _parseTagSuggestionSelectFunc(),
-      _parseLinkHandler(),
-      _getValue("search.enableTagsSuggestions") ?? false,
-      _getValue("comic.enableTagsTranslate") ?? false,
-      _parseStarRatingFunc(),
-      _parseArchiveDownloader(),
-    );
+    try {
+      var source = ComicSource(
+        _name!,
+        key,
+        _loadAccountConfig(),
+        _loadCategoryData(),
+        _loadCategoryComicsData(),
+        _loadFavoriteData(),
+        _loadExploreData(),
+        _loadSearchData(),
+        _parseSettings(),
+        _parseLoadComicFunc(),
+        _parseThumbnailLoader(),
+        _parseLoadComicPagesFunc(),
+        _parseImageLoadingConfigFunc(),
+        _parseThumbnailLoadingConfigFunc(),
+        filePath,
+        url ?? "",
+        version,
+        _parseCommentsLoader(),
+        _parseSendCommentFunc(),
+        _parseChapterCommentsLoader(),
+        _parseSendChapterCommentFunc(),
+        _parseLikeFunc(),
+        _parseVoteCommentFunc(),
+        _parseLikeCommentFunc(),
+        _parseIdMatch(),
+        _parseTranslation(),
+        _parseClickTagEvent(),
+        _parseTagSuggestionSelectFunc(),
+        _parseLinkHandler(),
+        _getValue("search.enableTagsSuggestions") ?? false,
+        _getValue("comic.enableTagsTranslate") ?? false,
+        _parseStarRatingFunc(),
+        _parseArchiveDownloader(),
+      );
 
-    await source.loadData();
+      await source.loadData();
 
-    if (_checkExists("init")) {
-      Future.delayed(const Duration(milliseconds: 50), () {
-        JsEngine().runCode("ComicSource.sources.$_key.init()");
-      });
+      if (runInit && _checkExists("init")) {
+        final key = _key!;
+        Future.delayed(const Duration(milliseconds: 50), () {
+          try {
+            JsEngine().runCode(
+              "ComicSource.sources.$key && ComicSource.sources.$key.init && "
+              "ComicSource.sources.$key.init()",
+            );
+          } catch (e, s) {
+            Log.error("ComicSource", "Failed to run init of $key\n$e\n$s");
+          }
+        });
+      }
+
+      return source;
+    } catch (e) {
+      try {
+        JsEngine().runCode("delete ComicSource.sources.$_key;");
+      } catch (_) {
+        // Best-effort cleanup of the partially parsed JS source.
+      }
+      rethrow;
     }
-
-    return source;
   }
 
   _checkKeyValidation() {

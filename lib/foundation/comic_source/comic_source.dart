@@ -47,9 +47,12 @@ class ComicSourceManager with ChangeNotifier, Init {
   ComicSource? fromIntKey(int key) =>
       _sources.firstWhereOrNull((element) => element.key.hashCode == key);
 
+  int _lastInitErrorCount = 0;
+
   @override
   @protected
   Future<void> doInit() async {
+    _lastInitErrorCount = 0;
     await JsEngine().ensureInit();
     final path = "${App.dataPath}/comic_source";
     if (!(await Directory(path).exists())) {
@@ -65,17 +68,21 @@ class ComicSourceManager with ChangeNotifier, Init {
           );
           _sources.add(source);
         } catch (e, s) {
+          _lastInitErrorCount++;
           Log.error("ComicSource", "$e\n$s");
         }
       }
     }
   }
 
-  Future reload() async {
+  /// Reload all sources from disk. Returns false when any source file failed
+  /// to parse (the failing source is omitted from [all]).
+  Future<bool> reload() async {
     _sources.clear();
     JsEngine().runCode("ComicSource.sources = {};");
     await doInit();
     notifyListeners();
+    return _lastInitErrorCount == 0;
   }
 
   void add(ComicSource source) {
@@ -88,6 +95,11 @@ class ComicSourceManager with ChangeNotifier, Init {
     // 清理缓存的更新状态，避免同 key 源重装后仍显示旧版本徽章或误用旧 url。
     _availableUpdates.remove(key);
     _updateUrls.remove(key);
+    try {
+      JsEngine().runCode("delete ComicSource.sources.$key;");
+    } catch (e) {
+      Log.warning("ComicSource", "Failed to remove JS source $key: $e");
+    }
     notifyListeners();
   }
 
@@ -106,6 +118,21 @@ class ComicSourceManager with ChangeNotifier, Init {
   void updateAvailableUpdates(Map<String, String> updates) {
     _availableUpdates.addAll(updates);
     notifyListeners();
+  }
+
+  /// Replace pending updates with a fresh check result, dropping stale keys.
+  void setAvailableUpdates(Map<String, String> updates) {
+    _availableUpdates
+      ..clear()
+      ..addAll(updates);
+    notifyListeners();
+  }
+
+  /// Replace the cached source download URLs with the current list's URLs.
+  void replaceUpdateUrls(Map<String, String> urls) {
+    _updateUrls
+      ..clear()
+      ..addAll(urls);
   }
 
   void setUpdateUrl(String key, String url) {

@@ -125,9 +125,19 @@ Future<void> _checkAppUpdates() async {
   if (now - lastCheck < 24 * 60 * 60 * 1000) {
     return;
   }
-  appdata.implicitData['lastCheckUpdate'] = now;
-  appdata.writeImplicitData();
-  ComicSourcePage.checkComicSourceUpdate();
+  unawaited(
+    ComicSourcePage.checkComicSourceUpdate().then<void>(
+      (count) {
+        if (count >= 0) {
+          appdata.implicitData['lastCheckUpdate'] = now;
+          appdata.writeImplicitData();
+        }
+      },
+      onError: (Object e, StackTrace s) {
+        Log.error("Init", "Failed to check comic source updates: $e\n$s");
+      },
+    ),
+  );
   if (appdata.settings['checkUpdateOnStart']) {
     await checkUpdateUi(false, true);
   }
