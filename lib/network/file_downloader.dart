@@ -190,13 +190,19 @@ class FileDownloader {
     var tasks = <Future>[];
     Object? firstError;
     StackTrace? firstStackTrace;
+    Future<void> ignoreErrors(Future task) =>
+        task.then<void>((_) {}, onError: (Object e, StackTrace s) {});
+
     while (true) {
       if (_canceled) return;
       if (firstError != null) {
         break;
       }
       if (tasks.length >= maxConcurrent) {
-        await Future.any(tasks);
+        await Future.any(tasks.map(ignoreErrors));
+        if (firstError != null) {
+          break;
+        }
       }
       final block = _blocks.firstWhereOrNull(
         (element) =>
@@ -225,7 +231,7 @@ class FileDownloader {
     }
     // Let in-flight block tasks finish before returning so the caller does not
     // close the file while a block is still writing to it.
-    await Future.wait(tasks);
+    await Future.wait(tasks.map(ignoreErrors));
     if (firstError != null) {
       Error.throwWithStackTrace(
         firstError!,

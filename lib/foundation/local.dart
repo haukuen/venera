@@ -567,17 +567,17 @@ class LocalManager with ChangeNotifier {
   Future<void> saveCurrentDownloadingTasks() {
     // Serialize writes and write atomically: several call sites fire and
     // forget (addTask/completeTask), so concurrent plain writes could corrupt
-    // the file. Previous failures are logged and must not block later saves.
-    _saveTasksQueue = _saveTasksQueue
-        .catchError((Object e, StackTrace s) {
-          Log.error("LocalManager", "Failed to save downloading tasks: $e", s);
-        })
-        .then((_) async {
-          var tasks = downloadingTasks.map((e) => e.toJson()).toList();
-          await File(
-            FilePath.join(App.dataPath, 'downloading_tasks.json'),
-          ).writeAsStringAtomic(jsonEncode(tasks));
-        });
+    // the file. Failures are logged and never fail this or later saves.
+    _saveTasksQueue = _saveTasksQueue.then((_) async {
+      try {
+        var tasks = downloadingTasks.map((e) => e.toJson()).toList();
+        await File(
+          FilePath.join(App.dataPath, 'downloading_tasks.json'),
+        ).writeAsStringAtomic(jsonEncode(tasks));
+      } catch (e, s) {
+        Log.error("LocalManager", "Failed to save downloading tasks: $e", s);
+      }
+    });
     return _saveTasksQueue;
   }
 
